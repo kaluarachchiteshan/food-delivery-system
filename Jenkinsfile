@@ -55,6 +55,38 @@ pipeline {
                 sh 'docker compose -p food-delivery-ci build'
             }
         }
+
+        // CD: only main is deployed (main only receives releases from develop or hotfix/*).
+        // Pushes the images built above to GitHub Container Registry (public),
+        // updates the Azure Container Apps and smoke-tests the site.
+        // Infrastructure: infra/ (Terraform). Setup: infra/README.md.
+        stage('Deploy to Azure') {
+            when {
+                branch 'main'
+            }
+
+            environment {
+                AZURE_TENANT_ID = credentials('azure-tenant-id')
+                COMPOSE_PROJECT = 'food-delivery-ci'
+            }
+
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'azure-deploy-sp',
+                        usernameVariable: 'AZURE_CLIENT_ID',
+                        passwordVariable: 'AZURE_CLIENT_SECRET'
+                    ),
+                    usernamePassword(
+                        credentialsId: 'ghcr-push',
+                        usernameVariable: 'GHCR_USER',
+                        passwordVariable: 'GHCR_TOKEN'
+                    )
+                ]) {
+                    sh 'IMAGE_TAG="$GIT_COMMIT" bash infra/scripts/deploy.sh'
+                }
+            }
+        }
     }
 
     post {

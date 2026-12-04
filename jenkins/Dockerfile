@@ -25,6 +25,18 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin \
  && rm -rf /var/lib/apt/lists/*
 
+# Azure CLI (with the Container Apps extension) for the "Deploy to Azure" stage.
+# Installed with pip in its own virtualenv, which works on any Debian release.
+ENV AZURE_EXTENSION_DIR=/opt/az-extensions
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-venv \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv /opt/azure-cli \
+ && /opt/azure-cli/bin/pip install --no-cache-dir azure-cli \
+ && ln -s /opt/azure-cli/bin/az /usr/local/bin/az \
+ && az extension add --name containerapp --yes --only-show-errors \
+ && chmod -R a+rX /opt/az-extensions
+
 USER jenkins
 
 # Plugins are installed at build time so the setup is repeatable

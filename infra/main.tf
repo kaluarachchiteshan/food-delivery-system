@@ -1,21 +1,17 @@
 locals {
-  # Container registry names must be globally unique, so add a random suffix.
-  suffix = random_string.suffix.result
-
-  # Used until the CD workflow pushes the real images. The CD workflow then
+  # Used until the Jenkins Deploy stage deploys the real images. Jenkins then
   # sets the image on each app, and Terraform leaves it alone (see lifecycle).
+  #
+  # The real images live in GitHub Container Registry as PUBLIC packages
+  # (ghcr.io/<owner>/food-delivery-backend|frontend). Azure for Students only
+  # gets Container Apps "express" environments, which cannot pull private
+  # images, so no registry login is configured here.
   placeholder_image = "mcr.microsoft.com/k8se/quickstart:latest"
 
   tags = {
     project    = var.project
     managed_by = "terraform"
   }
-}
-
-resource "random_string" "suffix" {
-  length  = 5
-  upper   = false
-  special = false
 }
 
 # Signs login tokens. Generated once and kept in the Terraform state.
@@ -28,31 +24,6 @@ resource "azurerm_resource_group" "main" {
   name     = "rg-${var.project}"
   location = var.location
   tags     = local.tags
-}
-
-# ---------------------------------------------------------------- registry --
-
-resource "azurerm_container_registry" "main" {
-  name                = "acr${var.project}${local.suffix}"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
-  sku                 = "Basic"
-  admin_enabled       = false
-  tags                = local.tags
-}
-
-# Identity the container apps use to pull images (no registry passwords).
-resource "azurerm_user_assigned_identity" "pull" {
-  name                = "id-${var.project}-acr-pull"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
-  tags                = local.tags
-}
-
-resource "azurerm_role_assignment" "pull" {
-  scope                = azurerm_container_registry.main.id
-  role_definition_name = "AcrPull"
-  principal_id         = azurerm_user_assigned_identity.pull.principal_id
 }
 
 # ------------------------------------------------------------- environment --
@@ -72,6 +43,13 @@ resource "azurerm_container_app_environment" "main" {
   location                   = azurerm_resource_group.main.location
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
   tags                       = local.tags
+
+  # Azure now creates every environment with workload profiles. The
+  # serverless "Consumption" profile is pay-per-use and can scale to zero.
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 # ----------------------------------------------------------------- backend --
@@ -82,17 +60,8 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
   tags                         = local.tags
-
-  identity {
-    type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.pull.id]
-  }
-
-  registry {
-    server   = azurerm_container_registry.main.login_server
-    identity = azurerm_user_assigned_identity.pull.id
-  }
 
   secret {
     name  = "mongo-uri"
@@ -147,10 +116,16 @@ resource "azurerm_container_app" "backend" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].container[0].image]
+    ignore_changes = [
+      # Jenkins sets the image on every deployment; Terraform must not undo it.
+      template[0].container[0].image,
+      # Azure fills these in by itself; ignoring them keeps plans clean.
+      ingress[0].traffic_weight,
+      template[0].http_scale_rule,
+      template[0].cooldown_period_in_seconds,
+      template[0].polling_interval_in_seconds,
+    ]
   }
-
-  depends_on = [azurerm_role_assignment.pull]
 }
 
 # ---------------------------------------------------------------- frontend --
@@ -160,22 +135,13 @@ resource "azurerm_container_app" "frontend" {
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
   tags                         = local.tags
-
-  identity {
-    type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.pull.id]
-  }
-
-  registry {
-    server   = azurerm_container_registry.main.login_server
-    identity = azurerm_user_assigned_identity.pull.id
-  }
 
   ingress {
     external_enabled = true
     target_port      = 8080
-    transport        = "auto"
+    transport        = "http"
 
     traffic_weight {
       latest_revision = true
@@ -202,8 +168,14 @@ resource "azurerm_container_app" "frontend" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].container[0].image]
+    ignore_changes = [
+      # Jenkins sets the image on every deployment; Terraform must not undo it.
+      template[0].container[0].image,
+      # Azure fills these in by itself; ignoring them keeps plans clean.
+      ingress[0].traffic_weight,
+      template[0].http_scale_rule,
+      template[0].cooldown_period_in_seconds,
+      template[0].polling_interval_in_seconds,
+    ]
   }
-
-  depends_on = [azurerm_role_assignment.pull]
 }

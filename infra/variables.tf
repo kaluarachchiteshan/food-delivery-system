@@ -17,23 +17,11 @@ variable "project" {
 variable "location" {
   description = "Azure region. Azure for Students only allows some regions; change this if you get RequestDisallowedByAzPolicy."
   type        = string
-  default     = "southeastasia"
+  default     = "eastasia"
 }
 
 variable "mongo_uri" {
   description = "MongoDB Atlas connection string for the backend."
   type        = string
   sensitive   = true
-}
-
-variable "github_repository" {
-  description = "GitHub repository (owner/name) allowed to deploy through the CD workflow."
-  type        = string
-  default     = "kaluarachchiteshan/food-delivery-system"
-}
-
-variable "github_environment" {
-  description = "GitHub Actions environment the CD job runs in. Must match .github/workflows/cd.yml."
-  type        = string
-  default     = "production"
 }

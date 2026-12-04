@@ -49,39 +49,33 @@ The frontend runs on http://localhost:5173 and forwards `/api` to port 5000.
 
 ## CI/CD with Jenkins
 
-Jenkins runs in its own container, built from `jenkins/Dockerfile` with Node.js 24, the Docker CLI and the needed plugins. It uses the host's Docker engine to build images.
+There are two separate Jenkins pipelines:
+
+| Pipeline | File | Runs | What it does |
+| --- | --- | --- | --- |
+| CI | `Jenkinsfile.ci` | every build | Frontend lint and build, backend install and syntax check, `docker compose build`. On `main` only: pushes the images to Docker Hub, then starts CD |
+| CD | `Jenkinsfile.cd` | after CI on `main`, or by hand | Checks the images are on Docker Hub, deploys them to Azure Container Apps, smoke-tests the site |
+
+Terraform in [`infra/`](infra/) creates the Azure infrastructure, and an Ansible
+playbook in [`ansible/`](ansible/) installs Terraform and the Azure CLI without sudo.
+Setup on the university Ubuntu PC (rootless Docker, no sudo), step by step:
+[infra/README.md](infra/README.md).
+
+### Running your own Jenkins (optional)
+
+On a PC without a Jenkins server and with regular (not rootless) Docker,
+`docker-compose.jenkins.yml` starts one with Node.js, the Docker CLI and the
+needed plugins:
 
 ```bash
 docker compose -f docker-compose.jenkins.yml up -d --build
+docker compose -f docker-compose.jenkins.yml exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 ```
 
-Open http://localhost:8080 and finish the setup:
-
-1. Get the unlock password:
-
-   ```bash
-   docker compose -f docker-compose.jenkins.yml exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
-   ```
-
-2. Choose **Select plugins to install** → **None** (the plugins are already installed), then create your admin user.
-3. Add the three credentials the **Deploy to Azure** stage uses (`azure-deploy-sp`, `azure-tenant-id`, `ghcr-push`) under **Manage Jenkins → Credentials**. How to get them: [infra/README.md](infra/README.md#one-time-setup-any-ubuntu-pc-no-sudo). MongoDB and JWT secrets are not needed in Jenkins: they live in Azure.
-4. Create a **Multibranch Pipeline** job with a **GitHub** branch source pointing to this repository. Jenkins finds the `Jenkinsfile` in each branch.
-
-The `Jenkinsfile` pipeline:
-
-| Stage | Runs on | What it does |
-| --- | --- | --- |
-| Frontend CI / Backend CI | every branch | Frontend `npm ci`, lint and build, then the backend install and syntax check |
-| Docker images build | every branch | `docker compose build` under the separate `food-delivery-ci` project |
-| Deploy to Azure | `main` only | Pushes the images to GitHub Container Registry and updates the Azure Container Apps (see [infra/README.md](infra/README.md)) |
-
-To stop Jenkins, run `docker compose -f docker-compose.jenkins.yml down`. Jobs and settings stay in the `jenkins_home` volume.
-
-## Continuous Deployment to Azure
-
-Terraform in [`infra/`](infra/) creates the Azure infrastructure: two Azure Container Apps (frontend and backend, both HTTPS). The Jenkins **Deploy to Azure** stage runs on `main` after the CI stages: it pushes the images to GitHub Container Registry, updates the apps and checks `/healthz` and `/api/health`. It needs three Jenkins credentials: `azure-deploy-sp`, `azure-tenant-id` and `ghcr-push`.
-
-Setup, step by step and without sudo: [infra/README.md](infra/README.md).
+Open http://localhost:8080, choose **Select plugins to install → None**, create
+the admin user, give the built-in node the label `rootless-docker` (the label
+both Jenkinsfiles ask for), then create the jobs as in
+[infra/README.md](infra/README.md). Jobs and settings stay in the `jenkins_home` volume.
 
 ## Contributing
 

@@ -1,11 +1,12 @@
 locals {
-  # Used until the Jenkins Deploy stage deploys the real images. Jenkins then
+  # Used until the Jenkins CD pipeline deploys the real images. Jenkins then
   # sets the image on each app, and Terraform leaves it alone (see lifecycle).
   #
-  # The real images live in GitHub Container Registry as PUBLIC packages
-  # (ghcr.io/<owner>/food-delivery-backend|frontend). Azure for Students only
-  # gets Container Apps "express" environments, which cannot pull private
-  # images, so no registry login is configured here.
+  # The real images are PUBLIC repositories on Docker Hub
+  # (docker.io/<user>/food-delivery-backend|frontend), pushed by the CI
+  # pipeline. Azure for Students only gets Container Apps "express"
+  # environments, which cannot pull private images, so no registry login is
+  # configured here.
   placeholder_image = "mcr.microsoft.com/k8se/quickstart:latest"
 
   tags = {

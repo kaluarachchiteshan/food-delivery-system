@@ -39,11 +39,17 @@ git merge develop
 
 ## Automated checks
 
-Every pull request into `develop` or `main` runs the CI workflow in `.github/workflows/ci.yml`:
+CI runs in Jenkins, from `Jenkinsfile.ci`:
 
-- **Frontend lint and build**: `npm run lint` and `npm run build`
-- **Backend install and syntax check**: `npm ci` and `node --check`
-- **Docker images build**: `docker compose build`
+- **Frontend CI**: `npm ci`, `npm run lint` and `npm run build`
+- **Backend CI**: `npm ci` and `node --check`
+- **Docker Image Build**: `docker compose build`
+- **Push to Docker Hub** and **Trigger CD**: on `main` only, after the checks above pass
+
+CD is a separate Jenkins pipeline, `Jenkinsfile.cd`, which deploys the pushed images to Azure.
+
+GitHub Actions runs one check, in `.github/workflows/branch-policy.yml`:
+
 - **main branch policy**: on pull requests into `main`, fails unless the source branch is `develop` or `hotfix/*`
 
 Do not merge a pull request while a check is failing.

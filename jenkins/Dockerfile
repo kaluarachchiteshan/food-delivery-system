@@ -25,7 +25,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin \
  && rm -rf /var/lib/apt/lists/*
 
-# Azure CLI (with the Container Apps extension) for the "Deploy to Azure" stage.
+# Azure CLI (with the Container Apps extension) for the CD pipeline (Jenkinsfile.cd).
 # Installed with pip in its own virtualenv, which works on any Debian release.
 ENV AZURE_EXTENSION_DIR=/opt/az-extensions
 RUN apt-get update \

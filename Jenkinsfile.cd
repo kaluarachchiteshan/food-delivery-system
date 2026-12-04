@@ -1,0 +1,89 @@
+// CD pipeline: deploys images that CI already pushed to Docker Hub to
+// Azure Container Apps, then checks that the site answers.
+// It builds nothing. CI (Jenkinsfile.ci) starts it after a push from main;
+// it can also be run by hand with "Build with Parameters" (e.g. to roll back).
+//
+// Jenkins job: Pipeline named food-delivery-cd, "Pipeline script from SCM",
+//              branch */main, Script Path: Jenkinsfile.cd
+// Credentials: azure-deploy-sp, azure-tenant-id (from Terraform, see infra/README.md)
+//              dockerhub (the same one CI uses; only the username is read here)
+pipeline {
+
+    agent {
+        label 'rootless-docker'
+    }
+
+    parameters {
+        string(name: 'IMAGE_TAG', defaultValue: 'latest',
+               description: 'Image tag to deploy: the 12-character commit CI pushed, or latest')
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    environment {
+        DOCKERHUB_CREDENTIALS = 'dockerhub'
+        RESOURCE_GROUP = 'rg-fooddelivery'
+        PROJECT = 'fooddelivery'
+        IMAGE_TAG = "${params.IMAGE_TAG}"
+    }
+
+    stages {
+
+        stage('Check images on Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: env.DOCKERHUB_CREDENTIALS,
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh 'bash infra/scripts/check-images.sh'
+                }
+            }
+        }
+
+        stage('Deploy to Azure') {
+            environment {
+                AZURE_TENANT_ID = credentials('azure-tenant-id')
+            }
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'azure-deploy-sp',
+                        usernameVariable: 'AZURE_CLIENT_ID',
+                        passwordVariable: 'AZURE_CLIENT_SECRET'
+                    ),
+                    usernamePassword(
+                        credentialsId: env.DOCKERHUB_CREDENTIALS,
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    sh 'bash infra/scripts/deploy.sh'
+                }
+            }
+        }
+
+        stage('Smoke test') {
+            steps {
+                sh 'bash infra/scripts/smoke-test.sh "$(cat site-url.txt)"'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployed ${params.IMAGE_TAG}"
+        }
+        failure {
+            echo 'CD failed. Open the failed stage to see why; the previous version keeps running unless the Deploy stage finished.'
+        }
+        always {
+            deleteDir()
+        }
+    }
+}

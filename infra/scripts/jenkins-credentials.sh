@@ -15,11 +15,13 @@ cat <<TEXT
    ID:       azure-tenant-id
    Secret:   $(terraform output -raw azure_tenant_id)
 
-3) Kind: Username with password
-   ID:       ghcr-push
-   Username: your GitHub username
-   Password: a GitHub personal access token (classic) with the write:packages scope
-             (GitHub > Settings > Developer settings > Personal access tokens)
+3) Kind: Username with password            (used by CI and CD)
+   ID:       dockerhub
+   Username: your Docker Hub username
+   Password: a Docker Hub access token with Read & Write access
+             (Docker Hub > Account settings > Personal access tokens)
+   Skip this one if your CI job already has a Docker Hub credential: then put
+   its ID in DOCKERHUB_CREDENTIALS at the top of Jenkinsfile.ci and Jenkinsfile.cd.
 
 The passwords are shown only here: do not paste them into chat, git or screenshots.
 TEXT

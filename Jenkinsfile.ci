@@ -1,0 +1,118 @@
+// CI pipeline: checks the code, builds the Docker images and, on main,
+// pushes them to Docker Hub and starts the separate CD pipeline (Jenkinsfile.cd).
+//
+// Jenkins job: Pipeline, "Pipeline script from SCM", Script Path: Jenkinsfile.ci
+// Credential:  dockerhub (Username with password: Docker Hub user + access token)
+pipeline {
+
+    agent {
+        label 'rootless-docker'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        skipDefaultCheckout(true)
+    }
+
+    environment {
+        // Jenkins credential with the Docker Hub username and an access token (Read & Write).
+        DOCKERHUB_CREDENTIALS = 'dockerhub'
+        // Name of the CD job in Jenkins. CI starts it after pushing the images from main.
+        CD_JOB = 'food-delivery-cd'
+        // Compose project used for the CI build; images are named <project>-<service>.
+        COMPOSE_PROJECT = 'food-delivery-ci'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                script {
+                    def scmVars = checkout scm
+                    // Multibranch jobs set BRANCH_NAME; a plain pipeline job gives origin/<branch>.
+                    env.CI_BRANCH = env.BRANCH_NAME ?: (scmVars.GIT_BRANCH ?: '').replaceFirst(/^origin\//, '')
+                    env.IMAGE_TAG = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+                }
+                echo "Branch ${env.CI_BRANCH}, commit ${env.IMAGE_TAG}"
+            }
+        }
+
+        stage('Frontend CI') {
+            steps {
+                dir('FrontEnd') {
+                    sh 'npm ci'
+                    sh 'npm run lint'
+                    sh 'npm run build'
+                }
+            }
+        }
+
+        stage('Backend CI') {
+            steps {
+                dir('BackEnd') {
+                    sh 'npm ci --omit=dev'
+                    sh """
+                        find . -name '*.js' \
+                        -not -path './node_modules/*' \
+                        -print0 | xargs -0 -n1 node --check
+                    """
+                }
+            }
+        }
+
+        stage('Docker Image Build') {
+            environment {
+                // Placeholders: compose requires them, but nothing connects to a database here.
+                JWT_SECRET = 'ci-placeholder-secret'
+                MONGO_URI = 'mongodb://ci-placeholder:27017/food-delivery'
+            }
+            steps {
+                sh 'docker compose -p "$COMPOSE_PROJECT" build'
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            when {
+                expression { env.CI_BRANCH == 'main' }
+            }
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: env.DOCKERHUB_CREDENTIALS,
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
+                )]) {
+                    sh 'bash infra/scripts/push-images.sh'
+                }
+            }
+        }
+
+        stage('Trigger CD') {
+            when {
+                expression { env.CI_BRANCH == 'main' }
+            }
+            steps {
+                // CD is its own job. If it does not exist yet, CI still passes.
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    build job: env.CD_JOB,
+                          wait: false,
+                          parameters: [string(name: 'IMAGE_TAG', value: env.IMAGE_TAG)]
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "CI passed for ${env.CI_BRANCH} (${env.IMAGE_TAG})"
+        }
+        failure {
+            echo 'CI failed. Open the failed stage to see why.'
+        }
+        always {
+            deleteDir()
+        }
+    }
+}

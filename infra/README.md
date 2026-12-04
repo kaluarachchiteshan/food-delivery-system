@@ -119,7 +119,8 @@ the first request after a quiet period takes a few seconds.
    | `food-delivery-cd` | Pipeline script from SCM, Git, this repository | `*/main` | `Jenkinsfile.cd` |
 
    The CD job name must be `food-delivery-cd` (or change `CD_JOB` in `Jenkinsfile.ci`).
-   Run the CD job once by hand so Jenkins learns its `IMAGE_TAG` parameter.
+   Its first run, started by CI, deploys `latest` (the images CI just pushed);
+   from then on Jenkins knows the `IMAGE_TAG` parameter and deploys the exact commit.
 
 8. **Docker Hub**: after the first CI push, check that both repositories
    (`food-delivery-backend`, `food-delivery-frontend`) are **Public**

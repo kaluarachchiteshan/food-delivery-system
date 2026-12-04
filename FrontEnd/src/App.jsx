@@ -1,109 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Auth from './components/Auth';
+import { api } from './api';
 import './App.css';
-
-const FOOD = [
-  {
-    id: 1,
-    name: 'The double smash',
-    restaurant: 'The Good Burger',
-    category: 'Burgers',
-    price: 14.5,
-    rating: '4.9',
-    time: '20–30 min',
-    tag: 'Bestseller',
-    image: 'photo-1568901346375-23c9450c58cd',
-    description: 'Two smashed patties, melted cheddar, ripe tomato & our house sauce.',
-  },
-  {
-    id: 2,
-    name: 'Wood-fired classic',
-    restaurant: 'Pizzeria Luca',
-    category: 'Pizza',
-    price: 18,
-    rating: '4.8',
-    time: '25–35 min',
-    tag: 'Fan favorite',
-    image: 'photo-1579751626657-72bc17010498',
-    description: 'Blistered crust straight from the oven, San Marzano tomato & mozzarella.',
-  },
-  {
-    id: 3,
-    name: 'Rainbow chickpea bowl',
-    restaurant: 'Little Green',
-    category: 'Healthy',
-    price: 16.75,
-    rating: '4.9',
-    time: '15–25 min',
-    tag: 'Fresh pick',
-    image: 'photo-1512621776951-a57141f2eefd',
-    description: 'Avocado, roasted chickpeas, crunchy slaw, sweet peppers & tahini.',
-  },
-  {
-    id: 4,
-    name: 'Slow-cooked beef penne',
-    restaurant: 'Pasta Social',
-    category: 'Pasta',
-    price: 17.25,
-    rating: '4.7',
-    time: '20–30 min',
-    tag: 'House made',
-    image: 'photo-1621996346565-e3dbc646d9a9',
-    description: 'Fresh penne in a rich six-hour beef ragù, finished with parmesan.',
-  },
-  {
-    id: 5,
-    name: 'Loaded chicken brioche',
-    restaurant: 'The Good Burger',
-    category: 'Burgers',
-    price: 13.25,
-    rating: '4.8',
-    time: '20–30 min',
-    tag: 'Bestseller',
-    image: 'photo-1606755962773-d324e0a13086',
-    description: 'Buttery brioche piled with chicken, crunchy pickles & tangy sauce.',
-  },
-  {
-    id: 6,
-    name: 'Rosemary four-cheese',
-    restaurant: 'Pizzeria Luca',
-    category: 'Pizza',
-    price: 15.5,
-    rating: '4.6',
-    time: '20–30 min',
-    tag: 'Veggie',
-    image: 'photo-1513104890138-7c749659a591',
-    description: 'Charred crust, four melted cheeses & a handful of fresh rosemary.',
-  },
-  {
-    id: 7,
-    name: 'Golden chicken tenders',
-    restaurant: 'Bird & Batter',
-    category: 'Comfort food',
-    price: 12.5,
-    rating: '4.8',
-    time: '15–25 min',
-    tag: 'Crowd pleaser',
-    image: 'photo-1562967914-608f82629710',
-    description: 'Hand-breaded, extra crispy tenders with our signature dip.',
-  },
-  {
-    id: 8,
-    name: 'Blueberry banana pancakes',
-    restaurant: 'Sunday Morning',
-    category: 'Breakfast',
-    price: 11.75,
-    rating: '4.9',
-    time: '20–30 min',
-    tag: 'Sweet treat',
-    image: 'photo-1528207776546-365bb710ee93',
-    description: 'A fluffy buttermilk stack, fresh blueberries, banana & warm maple.',
-  },
-];
 
 const ALL = 'All dishes';
 const SAVED = 'Saved';
-const FREE_DELIVERY_AT = 35;
+// Used until GET /api/menu answers; the server's values replace these.
+const DEFAULT_PRICING = { freeDeliveryAt: 35, deliveryFee: 2.99, taxRate: 0.08 };
+const STATUS_LABELS = {
+  placed: 'Order placed',
+  preparing: 'Being prepared',
+  on_the_way: 'On the way',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+};
 
 const CATEGORIES = [
   { name: ALL, emoji: '🍽️' },
@@ -170,7 +80,7 @@ function FoodImage({ id, width, alt, ...props }) {
 }
 
 // One entry per restaurant, built from the menu so the two never disagree.
-const KITCHENS = Object.values(FOOD.reduce((kitchens, food) => {
+const buildKitchens = (dishes) => Object.values(dishes.reduce((kitchens, food) => {
   const kitchen = kitchens[food.restaurant] ??= {
     name: food.restaurant,
     cuisine: food.category,
@@ -223,10 +133,17 @@ function App() {
   });
   const [favorites, setFavorites] = useState(() => {
     const savedFavorites = readStored('crave-favorites', []);
-    return Array.isArray(savedFavorites)
-      ? savedFavorites.filter((id) => FOOD.some((item) => item.id === id))
-      : [];
+    return Array.isArray(savedFavorites) ? savedFavorites : [];
   });
+  const [token, setToken] = useState(() => {
+    try { return localStorage.getItem('token'); } catch { return null; }
+  });
+  const [menu, setMenu] = useState({ status: 'loading', dishes: [], pricing: DEFAULT_PRICING, error: '' });
+  const [checkoutError, setCheckoutError] = useState('');
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [resumeCheckout, setResumeCheckout] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [ordersView, setOrdersView] = useState(null);
   const [activeCategory, setActiveCategory] = useState(ALL);
   const [search, setSearch] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
@@ -234,7 +151,7 @@ function App() {
   const [authMode, setAuthMode] = useState('login');
   const [toast, setToast] = useState('');
   const [coupon, setCoupon] = useState('');
-  const [couponApplied, setCouponApplied] = useState(false);
+  const [couponApplied, setCouponApplied] = useState(null);
   const [checkout, setCheckout] = useState(false);
   const [order, setOrder] = useState(null);
   const [theme, setTheme] = useState(() => {
@@ -297,43 +214,98 @@ function App() {
         setCheckout(false);
         setAuthOpen(false);
         setOrder(null);
+        setOrdersView(null);
+        setUserMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeys);
     return () => window.removeEventListener('keydown', handleKeys);
   }, []);
 
-  const overlayOpen = cartOpen || authOpen || Boolean(order);
+  const overlayOpen = cartOpen || authOpen || Boolean(order) || Boolean(ordersView);
   useEffect(() => {
     document.body.style.overflow = overlayOpen ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
   }, [overlayOpen]);
 
-  const filteredFood = useMemo(() => FOOD.filter((item) => {
+  const updateCart = useCallback((nextCart) => {
+    setCart(nextCart);
+    try { localStorage.setItem('crave-cart', JSON.stringify(nextCart)); } catch { /* storage unavailable */ }
+  }, []);
+
+  const loadMenu = useCallback(async () => {
+    setMenu((current) => ({ ...current, status: 'loading', error: '' }));
+    try {
+      const data = await api('/api/menu');
+      setMenu({ status: 'ready', dishes: data.dishes, pricing: { ...DEFAULT_PRICING, ...data.pricing }, error: '' });
+    } catch (error) {
+      setMenu((current) => ({ ...current, status: 'error', error: error.message }));
+    }
+  }, []);
+
+  useEffect(() => { loadMenu(); }, [loadMenu]);
+
+  // Once the menu arrives, refresh saved bag items with current names and
+  // prices, and drop dishes or favorites that are no longer on the menu.
+  useEffect(() => {
+    if (menu.status !== 'ready') return;
+    const byId = new Map(menu.dishes.map((dish) => [dish.id, dish]));
+    setCart((current) => {
+      const next = current
+        .filter((item) => byId.has(item.id))
+        .map((item) => ({ ...byId.get(item.id), quantity: item.quantity }));
+      try { localStorage.setItem('crave-cart', JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
+    setFavorites((current) => current.filter((id) => byId.has(id)));
+  }, [menu.status, menu.dishes]);
+
+  const notify = useCallback((message) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = window.setTimeout(() => setToast(''), 2600);
+  }, []);
+
+  const signOut = useCallback((message) => {
+    try {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    } catch { /* storage unavailable */ }
+    setToken(null);
+    setUser(null);
+    setUserMenuOpen(false);
+    setOrdersView(null);
+    if (message) notify(message);
+  }, [notify]);
+
+  // A saved token may have expired while the page was closed.
+  useEffect(() => {
+    if (!token) return;
+    api('/api/auth/me', { token })
+      .then((data) => setUser(data.user))
+      .catch((error) => { if (error.status === 401) signOut('Your session expired. Please sign in again.'); });
+  }, [token, signOut]);
+
+  const dishes = menu.dishes;
+  const pricing = menu.pricing;
+  const kitchens = useMemo(() => buildKitchens(dishes), [dishes]);
+
+  const filteredFood = useMemo(() => dishes.filter((item) => {
     const matchesCategory = activeCategory === ALL
       || (activeCategory === SAVED ? favorites.includes(item.id) : item.category === activeCategory);
     const query = search.trim().toLowerCase();
     const matchesSearch = !query || `${item.name} ${item.restaurant} ${item.category} ${item.description}`.toLowerCase().includes(query);
     return matchesCategory && matchesSearch;
-  }), [activeCategory, search, favorites]);
+  }), [dishes, activeCategory, search, favorites]);
 
-  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const delivery = subtotal === 0 || subtotal >= FREE_DELIVERY_AT ? 0 : 2.99;
-  const tax = subtotal * 0.08;
-  const discount = couponApplied ? subtotal * 0.1 : 0;
-  const total = subtotal + delivery + tax - discount;
+  // An estimate with the server's numbers; the server recalculates when the order is placed.
+  const roundCents = (value) => Math.round(value * 100) / 100;
+  const subtotal = roundCents(cart.reduce((sum, item) => sum + item.price * item.quantity, 0));
+  const delivery = subtotal === 0 || subtotal >= pricing.freeDeliveryAt ? 0 : pricing.deliveryFee;
+  const tax = roundCents(subtotal * pricing.taxRate);
+  const discount = couponApplied ? roundCents(subtotal * (couponApplied.percentOff / 100)) : 0;
+  const total = roundCents(subtotal + delivery + tax - discount);
   const itemCount = cart.reduce((count, item) => count + item.quantity, 0);
-
-  const updateCart = (nextCart) => {
-    setCart(nextCart);
-    localStorage.setItem('crave-cart', JSON.stringify(nextCart));
-  };
-
-  const notify = (message) => {
-    window.clearTimeout(toastTimer.current);
-    setToast(message);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2600);
-  };
 
   const addToCart = (food) => {
     updateCart([...cart, { ...food, quantity: 1 }]);
@@ -356,45 +328,105 @@ function App() {
       .filter((item) => item.quantity > 0));
   };
 
-  const handleLogin = (token, loggedInUser) => {
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(loggedInUser));
+  const handleLogin = (newToken, loggedInUser) => {
+    try {
+      localStorage.setItem('token', newToken);
+      localStorage.setItem('user', JSON.stringify(loggedInUser));
+    } catch { /* storage unavailable */ }
+    setToken(newToken);
     setUser(loggedInUser);
     setAuthOpen(false);
     notify(`Welcome${loggedInUser?.name ? `, ${loggedInUser.name.split(' ')[0]}` : ' back'}!`);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setUser(null);
-    notify('You have been signed out');
-  };
-
-  const applyCoupon = () => {
-    if (coupon.trim().toUpperCase() === 'CRAVE10') {
-      setCouponApplied(true);
-      notify('10% off — nice one!');
-    } else {
-      notify('Try code CRAVE10 for 10% off');
+    // Signing in from checkout returns the customer to their bag.
+    if (resumeCheckout) {
+      setResumeCheckout(false);
+      setCartOpen(true);
+      setCheckout(true);
     }
   };
 
-  const placeOrder = (event) => {
+  const openSignIn = (mode = 'login') => {
+    setAuthMode(mode);
+    setAuthOpen(true);
+  };
+
+  const applyCoupon = async () => {
+    const code = coupon.trim();
+    if (!code) return;
+    try {
+      const found = await api(`/api/coupons/${encodeURIComponent(code)}`);
+      setCouponApplied(found);
+      notify(`${found.percentOff}% off — nice one!`);
+    } catch (error) {
+      setCouponApplied(null);
+      notify(error.status === 404 ? 'Try code CRAVE10 for 10% off' : error.message);
+    }
+  };
+
+  const startCheckout = () => {
+    setCheckoutError('');
+    if (!token) {
+      setResumeCheckout(true);
+      closeCart();
+      openSignIn('login');
+      notify('Sign in to place your order');
+      return;
+    }
+    setCheckout(true);
+  };
+
+  const placeOrder = async (event) => {
     event.preventDefault();
-    if (!cart.length) return;
+    if (!cart.length || placingOrder) return;
     const form = new FormData(event.currentTarget);
-    setOrder({
-      number: Math.floor(100000 + Math.random() * 900000),
-      name: form.get('name'),
-      address: form.get('address'),
-      items: itemCount,
-      eta: '25–35 minutes',
-    });
-    updateCart([]);
-    closeCart();
-    setCouponApplied(false);
-    setCoupon('');
+    setPlacingOrder(true);
+    setCheckoutError('');
+    try {
+      const data = await api('/api/orders', {
+        method: 'POST',
+        token,
+        body: {
+          items: cart.map((item) => ({ dishId: item.id, quantity: item.quantity })),
+          coupon: couponApplied?.code,
+          delivery: {
+            name: form.get('name'),
+            address: form.get('address'),
+            phone: form.get('phone'),
+            note: form.get('note'),
+          },
+        },
+      });
+      setOrder(data.order);
+      updateCart([]);
+      closeCart();
+      setCouponApplied(null);
+      setCoupon('');
+    } catch (error) {
+      if (error.status === 401) {
+        signOut();
+        setResumeCheckout(true);
+        closeCart();
+        openSignIn('login');
+        notify(error.message);
+      } else {
+        setCheckoutError(error.message);
+        if (/no longer available/.test(error.message)) loadMenu();
+      }
+    } finally {
+      setPlacingOrder(false);
+    }
+  };
+
+  const openOrders = async () => {
+    setUserMenuOpen(false);
+    setOrdersView({ status: 'loading', orders: [], error: '' });
+    try {
+      const data = await api('/api/orders', { token });
+      setOrdersView({ status: 'ready', orders: data.orders, error: '' });
+    } catch (error) {
+      if (error.status === 401) signOut(error.message);
+      else setOrdersView({ status: 'error', orders: [], error: error.message });
+    }
   };
 
   const resetFilters = () => {
@@ -416,7 +448,7 @@ function App() {
 
   return (
     <div className={`app-shell ${showBagBar ? 'has-bag-bar' : ''}`}>
-      <div className="announcement">Free delivery on orders over ${FREE_DELIVERY_AT}. Use <strong>CRAVE10</strong> for 10% off your first bag.</div>
+      <div className="announcement">Free delivery on orders over {money(pricing.freeDeliveryAt)}. Use <strong>CRAVE10</strong> for 10% off your first bag.</div>
 
       <header className="site-header">
         <div className="header-inner">
@@ -440,12 +472,26 @@ function App() {
               <Icon name={isDark ? 'sun' : 'moon'} size={19} />
             </button>
             {user ? (
-              <button className="user-button" onClick={handleLogout} title="Sign out">
-                <span className="avatar">{user.name?.charAt(0)?.toUpperCase() || 'U'}</span>
-                <span className="user-name">{user.name?.split(' ')[0] || 'Account'} · Sign out</span>
-              </button>
+              <div className="user-menu">
+                <button
+                  className="user-button"
+                  onClick={() => setUserMenuOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
+                >
+                  <span className="avatar">{user.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+                  <span className="user-name">{user.name?.split(' ')[0] || 'Account'}</span>
+                </button>
+                {userMenuOpen && (
+                  <div className="user-dropdown" role="menu">
+                    <p><strong>{user.name}</strong><small>{user.email}</small></p>
+                    <button role="menuitem" onClick={openOrders}>Your orders</button>
+                    <button role="menuitem" onClick={() => signOut('You have been signed out')}>Sign out</button>
+                  </div>
+                )}
+              </div>
             ) : (
-              <button className="login-button" onClick={() => { setAuthMode('login'); setAuthOpen(true); }}>Log in</button>
+              <button className="login-button" onClick={() => openSignIn('login')}>Log in</button>
             )}
             <button className="bag-button" onClick={() => setCartOpen(true)} aria-label={`Open bag, ${itemCount} items`}>
               <Icon name="bag" size={18} />
@@ -496,7 +542,7 @@ function App() {
             <p>Tap a kitchen to see only its dishes.</p>
           </div>
           <div className="kitchen-list">
-            {KITCHENS.map((kitchen) => (
+            {kitchens.map((kitchen) => (
               <button
                 key={kitchen.name}
                 className={`kitchen ${search === kitchen.name ? 'selected' : ''}`}
@@ -553,12 +599,29 @@ function App() {
             </div>
           </div>
 
-          <p className="results-count" aria-live="polite">
-            {filteredFood.length} {filteredFood.length === 1 ? 'dish' : 'dishes'}
-            {search && <> for “{search}”</>}
-          </p>
+          {menu.status === 'ready' && (
+            <p className="results-count" aria-live="polite">
+              {filteredFood.length} {filteredFood.length === 1 ? 'dish' : 'dishes'}
+              {search && <> for “{search}”</>}
+            </p>
+          )}
 
-          <div className="food-grid">
+          {menu.status === 'loading' && (
+            <div className="food-grid" aria-busy="true" aria-label="Loading the menu">
+              {Array.from({ length: 4 }, (_, index) => <div className="food-card skeleton-card" key={index} />)}
+            </div>
+          )}
+
+          {menu.status === 'error' && (
+            <div className="empty-results" role="alert">
+              <span>🍳</span>
+              <h3>The menu is warming up.</h3>
+              <p>{menu.error}</p>
+              <button className="primary-button" onClick={loadMenu}>Try again</button>
+            </div>
+          )}
+
+          <div className="food-grid" hidden={menu.status !== 'ready'}>
             {filteredFood.map((food, index) => {
               const isFavorite = favorites.includes(food.id);
               const inCart = cart.find((item) => item.id === food.id);
@@ -576,7 +639,7 @@ function App() {
                   </div>
                   <div className="food-card-content">
                     <div className="food-meta">
-                      <span className="food-rating"><Icon name="star" size={14} filled />{food.rating}</span>
+                      <span className="food-rating"><Icon name="star" size={14} filled />{Number(food.rating).toFixed(1)}</span>
                       <span>{food.time}</span>
                     </div>
                     <h3>{food.name}</h3>
@@ -593,7 +656,7 @@ function App() {
               );
             })}
           </div>
-          {!filteredFood.length && (
+          {menu.status === 'ready' && !filteredFood.length && (
             <div className="empty-results">
               <span>🥣</span>
               <h3>{activeCategory === SAVED && !search ? 'Nothing saved yet.' : 'No bites found just yet.'}</h3>
@@ -640,7 +703,7 @@ function App() {
             <button onClick={() => setCartOpen(true)}>Your bag</button>
           </nav>
         </div>
-        <small>© 2026 Crave Club · Free delivery on orders over ${FREE_DELIVERY_AT}</small>
+        <small>© 2026 Crave Club · Free delivery on orders over {money(pricing.freeDeliveryAt)}</small>
       </footer>
 
       {showBagBar && (
@@ -676,8 +739,11 @@ function App() {
                 <label>Your name<input name="name" autoComplete="name" defaultValue={user?.name || ''} placeholder="Alex Morgan" required /></label>
                 <label>Delivery address<input name="address" autoComplete="street-address" placeholder="123 Your Street, Apt 4" required /></label>
                 <label>Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="(555) 123-4567" required /></label>
-                <label>Delivery note <span className="optional">(optional)</span><textarea name="note" rows="2" placeholder="Gate code, leave at the door..." /></label>
-                <button className="primary-button checkout-submit" type="submit">Place order · {money(total)}</button>
+                <label>Delivery note <span className="optional">(optional)</span><textarea name="note" rows="2" maxLength={300} placeholder="Gate code, leave at the door..." /></label>
+                {checkoutError && <p className="auth-message is-error" role="alert">{checkoutError}</p>}
+                <button className="primary-button checkout-submit" type="submit" disabled={placingOrder}>
+                  {placingOrder ? 'Placing your order...' : `Place order · ${money(total)}`}
+                </button>
                 <button className="text-button back-to-bag" type="button" onClick={() => setCheckout(false)}>← Back to your bag</button>
               </form>
             ) : (
@@ -699,14 +765,14 @@ function App() {
                 </div>
                 <div className="cart-bottom">
                   <div className="free-delivery">
-                    <span>{subtotal >= FREE_DELIVERY_AT ? 'You unlocked free delivery!' : `Add ${money(FREE_DELIVERY_AT - subtotal)} more for free delivery`}</span>
-                    <div className="progress"><i style={{ width: `${Math.min(100, (subtotal / FREE_DELIVERY_AT) * 100)}%` }} /></div>
+                    <span>{subtotal >= pricing.freeDeliveryAt ? 'You unlocked free delivery!' : `Add ${money(pricing.freeDeliveryAt - subtotal)} more for free delivery`}</span>
+                    <div className="progress"><i style={{ width: `${Math.min(100, (subtotal / pricing.freeDeliveryAt) * 100)}%` }} /></div>
                   </div>
-                  <div className="coupon-entry">
-                    <input aria-label="Promo code" placeholder="Got a promo code?" value={coupon} onChange={(event) => { setCoupon(event.target.value); setCouponApplied(false); }} />
-                    <button onClick={applyCoupon}>Apply</button>
-                  </div>
-                  {couponApplied && <div className="coupon-success">CRAVE10 applied — 10% off</div>}
+                  <form className="coupon-entry" onSubmit={(event) => { event.preventDefault(); applyCoupon(); }}>
+                    <input aria-label="Promo code" placeholder="Got a promo code?" value={coupon} onChange={(event) => { setCoupon(event.target.value); setCouponApplied(null); }} />
+                    <button type="submit">Apply</button>
+                  </form>
+                  {couponApplied && <div className="coupon-success">{couponApplied.code} applied — {couponApplied.percentOff}% off</div>}
                   <div className="totals">
                     <div><span>Subtotal</span><span>{money(subtotal)}</span></div>
                     <div><span>Delivery</span><span>{delivery === 0 ? 'Free' : money(delivery)}</span></div>
@@ -714,7 +780,9 @@ function App() {
                     {couponApplied && <div><span>Discount</span><span>−{money(discount)}</span></div>}
                     <div className="total-line"><strong>Total</strong><strong>{money(total)}</strong></div>
                   </div>
-                  <button className="primary-button checkout-button" onClick={() => setCheckout(true)}>Continue to checkout <Icon name="arrow" size={18} /></button>
+                  <button className="primary-button checkout-button" onClick={startCheckout}>
+                    {token ? 'Continue to checkout' : 'Sign in to check out'} <Icon name="arrow" size={18} />
+                  </button>
                   <div className="secure-note"><Icon name="lock" size={14} /> Safe, simple, and straight to your door.</div>
                 </div>
               </>
@@ -731,7 +799,7 @@ function App() {
               <p>Good food brings us together.</p>
             </div>
             <div className="auth-panel">
-              <button className="close-button auth-close" onClick={() => setAuthOpen(false)} aria-label="Close"><Icon name="close" size={18} /></button>
+              <button className="close-button auth-close" onClick={() => { setAuthOpen(false); setResumeCheckout(false); }} aria-label="Close"><Icon name="close" size={18} /></button>
               <Auth initialMode={authMode} onLoginSuccess={handleLogin} onModeChange={setAuthMode} />
             </div>
           </div>
@@ -745,14 +813,63 @@ function App() {
             <div className="order-check"><Icon name="check" size={30} /></div>
             <div className="eyebrow">That was a good choice</div>
             <h2>It’s happening.</h2>
-            <p>Thanks, {order.name}! Your {order.items === 1 ? 'item is' : `${order.items} items are`} being made fresh and will be at your door in about <strong>{order.eta}</strong>.</p>
+            <p>Thanks, {order.delivery.name}! Your {order.itemCount === 1 ? 'item is' : `${order.itemCount} items are`} being made fresh and will be at your door in about <strong>{order.eta}</strong>.</p>
             <dl className="order-details">
-              <div><dt>Order number</dt><dd>#{order.number}</dd></div>
-              <div><dt>Delivering to</dt><dd>{order.address}</dd></div>
+              <div><dt>Order number</dt><dd>#{order.orderNumber}</dd></div>
+              <div><dt>Delivering to</dt><dd>{order.delivery.address}</dd></div>
+              <div><dt>Total charged</dt><dd>{money(order.total)}{order.coupon && ` (${order.coupon} applied)`}</dd></div>
             </dl>
             <button className="primary-button" onClick={() => setOrder(null)}>Sounds delicious</button>
-            <small className="demo-order-note">Demo order · Connect a backend to accept real orders</small>
+            <button className="text-button" onClick={() => { setOrder(null); openOrders(); }}>See your orders</button>
           </div>
+        </div>
+      )}
+
+      {ordersView && (
+        <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setOrdersView(null); }}>
+          <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Your orders">
+            <div className="drawer-header">
+              <div>
+                <div className="eyebrow">Order history</div>
+                <h2>Your orders</h2>
+              </div>
+              <button className="close-button" onClick={() => setOrdersView(null)} aria-label="Close orders"><Icon name="close" size={18} /></button>
+            </div>
+            {ordersView.status === 'loading' && <p className="orders-note">Loading your orders...</p>}
+            {ordersView.status === 'error' && (
+              <div className="empty-cart">
+                <h3>We couldn’t load your orders.</h3>
+                <p>{ordersView.error}</p>
+                <button className="primary-button" onClick={openOrders}>Try again</button>
+              </div>
+            )}
+            {ordersView.status === 'ready' && !ordersView.orders.length && (
+              <div className="empty-cart">
+                <span>🧾</span>
+                <h3>No orders yet.</h3>
+                <p>Your orders will show up here.</p>
+                <button className="primary-button" onClick={() => { setOrdersView(null); scrollToMenu(); }}>Explore the menu <Icon name="arrow" size={18} /></button>
+              </div>
+            )}
+            {ordersView.status === 'ready' && ordersView.orders.length > 0 && (
+              <ol className="order-list">
+                {ordersView.orders.map((past) => (
+                  <li key={past.id} className="order-card">
+                    <div className="order-card-top">
+                      <strong>#{past.orderNumber}</strong>
+                      <span className={`order-status status-${past.status}`}>{STATUS_LABELS[past.status] || past.status}</span>
+                    </div>
+                    <small>{new Date(past.createdAt).toLocaleString()}</small>
+                    <p>{past.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
+                    <div className="order-card-bottom">
+                      <span>{past.delivery.address}</span>
+                      <strong>{money(past.total)}</strong>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </aside>
         </div>
       )}
     </div>

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+import { api } from '../api';
 
 export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChange }) {
   const [isLogin, setIsLogin] = useState(initialMode === 'login');
@@ -27,17 +26,7 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
     const payload = isLogin ? { email, password } : { name, email, password };
 
     try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      // A proxy error (e.g. backend still starting) returns HTML rather than JSON.
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Something went wrong. Please try again.');
-      }
+      const data = await api(endpoint, { method: 'POST', body: payload });
 
       if (isLogin) {
         if (!data.token || !data.user) {
@@ -53,7 +42,7 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
       }
     } catch (error) {
       setIsError(true);
-      setMessage(error instanceof TypeError ? 'We couldn’t connect. Please try again.' : error.message);
+      setMessage(error.message);
     } finally {
       setIsSubmitting(false);
     }

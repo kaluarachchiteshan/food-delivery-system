@@ -77,6 +77,12 @@ The `Jenkinsfile` pipeline:
 
 To stop Jenkins, run `docker compose -f docker-compose.jenkins.yml down`. Jobs and settings stay in the `jenkins_home` volume.
 
+## Continuous Deployment to Azure
+
+Terraform in [`infra/`](infra/) creates the Azure infrastructure: a container registry and two Azure Container Apps (public frontend, internal backend). The GitHub Actions **CD** workflow ([`.github/workflows/cd.yml`](.github/workflows/cd.yml)) runs after CI passes on `main`: it builds both images, pushes them to the registry, updates the apps and checks `/healthz` and `/api/health`.
+
+Setup, step by step and without sudo: [infra/README.md](infra/README.md).
+
 ## Contributing
 
 Work happens on `feature/*` branches merged into `develop` through pull requests. `main` only receives releases from `develop`. See [CONTRIBUTING.md](CONTRIBUTING.md).

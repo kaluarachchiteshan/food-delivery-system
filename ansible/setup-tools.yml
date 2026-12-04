@@ -1,0 +1,144 @@
+# Prepares a PC (the university Ubuntu PC, or the Jenkins agent user) for the
+# CD pipeline and for Terraform, without sudo: everything goes into ~/.local.
+#
+#   bash infra/scripts/install-tools.sh      (installs Ansible, then runs this)
+#
+# Installs: Terraform, the Azure CLI and its containerapp extension.
+# Checks:   Docker (rootless), Docker Compose, Node.js, git, curl.
+- name: Set up CI/CD tools in the home folder (no sudo)
+  hosts: local
+  gather_facts: true
+  become: false
+
+  vars:
+    terraform_version: "1.10.5"
+    home: "{{ ansible_facts['env']['HOME'] }}"
+    bin_dir: "{{ home }}/.local/bin"
+    # The virtualenv Ansible runs from; the Azure CLI is installed into it too.
+    venv_dir: "{{ ansible_playbook_python | dirname | dirname }}"
+    arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}"
+    terraform_zip: "terraform_{{ terraform_version }}_linux_{{ arch }}.zip"
+    terraform_url: "https://releases.hashicorp.com/terraform/{{ terraform_version }}"
+
+  tasks:
+    - name: Refuse to run as root (tools belong to your own user)
+      ansible.builtin.assert:
+        that: ansible_facts['user_uid'] != 0
+        fail_msg: Run this as your normal user, not with sudo.
+
+    - name: Create ~/.local/bin
+      ansible.builtin.file:
+        path: "{{ bin_dir }}"
+        state: directory
+        mode: "0755"
+
+    # ------------------------------------------------------------ Terraform
+    - name: Check the installed Terraform version
+      ansible.builtin.command: "{{ bin_dir }}/terraform version -json"
+      register: terraform_current
+      changed_when: false
+      failed_when: false
+
+    - name: Install Terraform {{ terraform_version }}
+      when: >-
+        terraform_current.rc != 0 or
+        (terraform_current.stdout | from_json).terraform_version != terraform_version
+      block:
+        - name: Create a temporary folder
+          ansible.builtin.tempfile:
+            state: directory
+          register: tf_tmp
+
+        - name: Download Terraform and check its SHA-256 checksum
+          ansible.builtin.get_url:
+            url: "{{ terraform_url }}/{{ terraform_zip }}"
+            dest: "{{ tf_tmp.path }}/{{ terraform_zip }}"
+            checksum: "sha256:{{ terraform_url }}/terraform_{{ terraform_version }}_SHA256SUMS"
+            mode: "0644"
+
+        # Python's zipfile instead of the unarchive module, which needs unzip
+        # (not always installed, and installing it needs sudo).
+        - name: Unpack Terraform
+          ansible.builtin.command: >-
+            {{ ansible_playbook_python }} -m zipfile -e
+            {{ tf_tmp.path }}/{{ terraform_zip }} {{ tf_tmp.path }}/out
+          changed_when: true
+
+        - name: Put terraform in ~/.local/bin
+          ansible.builtin.copy:
+            src: "{{ tf_tmp.path }}/out/terraform"
+            dest: "{{ bin_dir }}/terraform"
+            mode: "0755"
+
+      always:
+        - name: Remove the temporary folder
+          ansible.builtin.file:
+            path: "{{ tf_tmp.path }}"
+            state: absent
+          when: tf_tmp.path is defined
+
+    # ------------------------------------------------------------ Azure CLI
+    - name: Install the Azure CLI (takes a few minutes the first time)
+      ansible.builtin.pip:
+        name: azure-cli
+        executable: "{{ venv_dir }}/bin/pip"
+
+    - name: Link az into ~/.local/bin
+      ansible.builtin.file:
+        src: "{{ venv_dir }}/bin/az"
+        dest: "{{ bin_dir }}/az"
+        state: link
+        force: true
+
+    - name: Check for the Container Apps extension
+      ansible.builtin.command: "{{ bin_dir }}/az extension show --name containerapp"
+      register: containerapp_ext
+      changed_when: false
+      failed_when: false
+
+    - name: Add the Container Apps extension
+      ansible.builtin.command: "{{ bin_dir }}/az extension add --name containerapp --yes --only-show-errors"
+      when: containerapp_ext.rc != 0
+      changed_when: true
+
+    # ------------------------------------------------------------ PATH
+    - name: Put ~/.local/bin on the PATH in ~/.bashrc
+      ansible.builtin.lineinfile:
+        path: "{{ home }}/.bashrc"
+        line: 'export PATH="$HOME/.local/bin:$PATH"'
+        create: true
+        mode: "0644"
+
+    # ------------------------------------------------------------ Checks
+    # Report only: these are set up by the university, not by this playbook.
+    - name: Check Docker
+      ansible.builtin.command: docker info --format {% raw %}'{{.ServerVersion}} {{.SecurityOptions}}'{% endraw %}
+      register: docker_info
+      changed_when: false
+      failed_when: false
+
+    - name: Check Docker Compose
+      ansible.builtin.command: docker compose version --short
+      register: compose_version
+      changed_when: false
+      failed_when: false
+
+    - name: Check other tools
+      ansible.builtin.command: "{{ item }} --version"
+      loop: [node, npm, git, curl]
+      register: other_tools
+      changed_when: false
+      failed_when: false
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          - "terraform: {{ lookup('ansible.builtin.pipe', bin_dir ~ '/terraform version') | split('\n') | first }}"
+          - "az:        {{ lookup('ansible.builtin.pipe', bin_dir ~ '/az version --query \"\\\"azure-cli\\\"\" -o tsv') }}"
+          - >-
+            docker:    {{ docker_info.stdout if docker_info.rc == 0 else 'NOT reachable (run: docker info)' }}
+            {{ '(rootless)' if 'rootless' in docker_info.stdout else '' }}
+          - "compose:   {{ compose_version.stdout if compose_version.rc == 0 else 'missing' }}"
+          - >-
+            {% for r in other_tools.results %}{{ r.item }}: {{ (r.stdout_lines | first) if r.rc == 0 else 'missing' }}{{ '  ' if not loop.last }}{% endfor %}
+          - "Open a new terminal (or run: source ~/.bashrc) so terraform and az are on the PATH."

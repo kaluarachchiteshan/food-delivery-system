@@ -39,12 +39,14 @@ git merge develop
 
 ## Automated checks
 
-CI runs in Jenkins, from the `Jenkinsfile`, on every branch and pull request:
+CI runs in Jenkins, from `Jenkinsfile.ci`:
 
 - **Frontend CI**: `npm ci`, `npm run lint` and `npm run build`
 - **Backend CI**: `npm ci` and `node --check`
 - **Docker Image Build**: `docker compose build`
-- **Deploy to Azure**: on `main` only, after the checks above pass
+- **Push to Docker Hub** and **Trigger CD**: on `main` only, after the checks above pass
+
+CD is a separate Jenkins pipeline, `Jenkinsfile.cd`, which deploys the pushed images to Azure.
 
 GitHub Actions runs one check, in `.github/workflows/branch-policy.yml`:
 

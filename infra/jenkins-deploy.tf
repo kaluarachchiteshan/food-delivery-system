@@ -1,6 +1,6 @@
-# The identity the Jenkins "Deploy to Azure" stage signs in with.
+# The identity the Jenkins CD pipeline (Jenkinsfile.cd) signs in with.
 # It can update resources in this resource group only, nothing else in the
-# subscription. (Images go to GitHub Container Registry with a GitHub token.)
+# subscription. (Images come from Docker Hub, pushed by the CI pipeline.)
 
 data "azurerm_client_config" "current" {}
 data "azuread_client_config" "current" {}

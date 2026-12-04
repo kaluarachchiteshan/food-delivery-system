@@ -1,6 +1,6 @@
 name: Branch policy
 
-# Builds, lint and deployment run in Jenkins (see Jenkinsfile).
+# Builds, lint and deployment run in Jenkins (see Jenkinsfile.ci and Jenkinsfile.cd).
 # This workflow only enforces which branches may be merged into main.
 on:
   pull_request:

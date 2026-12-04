@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git ignores it) and fill in.
+#   cp terraform.tfvars.example terraform.tfvars
+
+subscription_id = "00000000-0000-0000-0000-000000000000"   # az account show --query id -o tsv
+
+# The same Atlas connection string as in .env.
+# In Atlas > Network Access, allow 0.0.0.0/0: Azure Container Apps has no fixed outbound IP.
+mongo_uri = "mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/food-delivery?retryWrites=true&w=majority"
+
+# Optional overrides
+# project  = "fooddelivery"
+# location = "southeastasia"

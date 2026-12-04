@@ -9,4 +9,4 @@ mongo_uri = "mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/food-delivery?retry
 
 # Optional overrides
 # project  = "fooddelivery"
-# location = "southeastasia"
+location = "eastasia"   # Azure for Students allows only some regions: az policy assignment list

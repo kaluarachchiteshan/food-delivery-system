@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.20"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
@@ -26,3 +30,6 @@ provider "azurerm" {
   # would try. scripts/bootstrap.sh registers the few this project needs.
   resource_provider_registrations = "none"
 }
+
+# Creates the service principal Jenkins deploys with.
+provider "azuread" {}

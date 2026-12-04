@@ -4,11 +4,11 @@
 #   2. creates a storage account for the Terraform state
 #   3. writes infra/backend.hcl for "terraform init"
 #
-#   bash infra/scripts/bootstrap.sh            (region defaults to southeastasia)
+#   bash infra/scripts/bootstrap.sh            (region defaults to eastasia)
 #   LOCATION=centralindia bash infra/scripts/bootstrap.sh
 set -euo pipefail
 
-LOCATION="${LOCATION:-southeastasia}"
+LOCATION="${LOCATION:-eastasia}"
 STATE_RG="${STATE_RG:-rg-tfstate}"
 INFRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 

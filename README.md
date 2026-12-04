@@ -73,13 +73,13 @@ The `Jenkinsfile` pipeline:
 | --- | --- | --- |
 | Checks | every branch | Frontend `npm ci`, lint and build, in parallel with the backend install and syntax check |
 | Docker images build | every branch | `docker compose build` under the separate `food-delivery-ci` project |
-| Deploy | `main` only | `docker compose up -d --build` with the credentials from step 3 |
+| Deploy to Azure | `main` only | Pushes the images to GitHub Container Registry and updates the Azure Container Apps (see [infra/README.md](infra/README.md)) |
 
 To stop Jenkins, run `docker compose -f docker-compose.jenkins.yml down`. Jobs and settings stay in the `jenkins_home` volume.
 
 ## Continuous Deployment to Azure
 
-Terraform in [`infra/`](infra/) creates the Azure infrastructure: a container registry and two Azure Container Apps (public frontend, internal backend). The GitHub Actions **CD** workflow ([`.github/workflows/cd.yml`](.github/workflows/cd.yml)) runs after CI passes on `main`: it builds both images, pushes them to the registry, updates the apps and checks `/healthz` and `/api/health`.
+Terraform in [`infra/`](infra/) creates the Azure infrastructure: two Azure Container Apps (public frontend, internal backend). The Jenkins **Deploy to Azure** stage runs on `main` after the CI stages: it pushes the images to GitHub Container Registry, updates the apps and checks `/healthz` and `/api/health`. It needs three Jenkins credentials: `azure-deploy-sp`, `azure-tenant-id` and `ghcr-push`.
 
 Setup, step by step and without sudo: [infra/README.md](infra/README.md).
 

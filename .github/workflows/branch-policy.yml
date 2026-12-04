@@ -1,0 +1,27 @@
+name: Branch policy
+
+# Builds, lint and deployment run in Jenkins (see Jenkinsfile).
+# This workflow only enforces which branches may be merged into main.
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  # main is for deployment only: it accepts pull requests from develop (releases)
+  # or hotfix/* branches, never from feature branches.
+  main-branch-policy:
+    name: main branch policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" = "develop" ] || [[ "$HEAD_REF" == hotfix/* ]]; then
+            echo "OK: $HEAD_REF may be merged into main."
+          else
+            echo "::error::Pull requests into main must come from develop or hotfix/*, not '$HEAD_REF'. Change the base branch to develop."
+            exit 1
+          fi

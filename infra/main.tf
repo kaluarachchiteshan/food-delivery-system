@@ -54,7 +54,10 @@ resource "azurerm_container_app_environment" "main" {
 
 # ----------------------------------------------------------------- backend --
 
-# Internal only: reachable from the frontend at http://<app name>, not from the internet.
+# Express environments (all Azure for Students gets) neither resolve app names
+# nor route internal-only ingress, so the backend has its own HTTPS address.
+# It serves only /api (the same endpoints the frontend already exposes);
+# MongoDB and the JWT secret stay in Container App secrets.
 resource "azurerm_container_app" "backend" {
   name                         = "ca-${var.project}-backend"
   resource_group_name          = azurerm_resource_group.main.name
@@ -74,7 +77,7 @@ resource "azurerm_container_app" "backend" {
   }
 
   ingress {
-    external_enabled = false
+    external_enabled = true
     target_port      = 5000
     transport        = "http"
 
@@ -159,10 +162,10 @@ resource "azurerm_container_app" "frontend" {
       cpu    = 0.25
       memory = "0.5Gi"
 
-      # nginx forwards /api/ here (see FrontEnd/nginx.conf.template).
+      # nginx forwards /api/ here over HTTPS (see FrontEnd/nginx.conf.template).
       env {
         name  = "BACKEND_URL"
-        value = "http://${azurerm_container_app.backend.name}"
+        value = "https://${azurerm_container_app.backend.ingress[0].fqdn}"
       }
     }
   }

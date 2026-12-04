@@ -5,3 +5,12 @@ dist/
 *.log
 .claude/
 .DS_Store
+
+# Terraform (infra/)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+crash.log

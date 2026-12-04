@@ -64,18 +64,24 @@ Open http://localhost:8080 and finish the setup:
    ```
 
 2. Choose **Select plugins to install** → **None** (the plugins are already installed), then create your admin user.
-3. Add two **Secret text** credentials under **Manage Jenkins → Credentials**, used only by the deploy stage: `mongo-uri` (the Atlas connection string) and `jwt-secret`.
+3. Add the three credentials the **Deploy to Azure** stage uses (`azure-deploy-sp`, `azure-tenant-id`, `ghcr-push`) under **Manage Jenkins → Credentials**. How to get them: [infra/README.md](infra/README.md#one-time-setup-any-ubuntu-pc-no-sudo). MongoDB and JWT secrets are not needed in Jenkins: they live in Azure.
 4. Create a **Multibranch Pipeline** job with a **GitHub** branch source pointing to this repository. Jenkins finds the `Jenkinsfile` in each branch.
 
 The `Jenkinsfile` pipeline:
 
 | Stage | Runs on | What it does |
 | --- | --- | --- |
-| Checks | every branch | Frontend `npm ci`, lint and build, in parallel with the backend install and syntax check |
+| Frontend CI / Backend CI | every branch | Frontend `npm ci`, lint and build, then the backend install and syntax check |
 | Docker images build | every branch | `docker compose build` under the separate `food-delivery-ci` project |
-| Deploy | `main` only | `docker compose up -d --build` with the credentials from step 3 |
+| Deploy to Azure | `main` only | Pushes the images to GitHub Container Registry and updates the Azure Container Apps (see [infra/README.md](infra/README.md)) |
 
 To stop Jenkins, run `docker compose -f docker-compose.jenkins.yml down`. Jobs and settings stay in the `jenkins_home` volume.
+
+## Continuous Deployment to Azure
+
+Terraform in [`infra/`](infra/) creates the Azure infrastructure: two Azure Container Apps (frontend and backend, both HTTPS). The Jenkins **Deploy to Azure** stage runs on `main` after the CI stages: it pushes the images to GitHub Container Registry, updates the apps and checks `/healthz` and `/api/health`. It needs three Jenkins credentials: `azure-deploy-sp`, `azure-tenant-id` and `ghcr-push`.
+
+Setup, step by step and without sudo: [infra/README.md](infra/README.md).
 
 ## Contributing
 
@@ -83,4 +89,4 @@ Work happens on `feature/*` branches merged into `develop` through pull requests
 
 ## Current limits
 
-Sign up and login are real and stored in MongoDB Atlas. The menu, bag and checkout run in the browser only, so orders are not saved yet.
+Sign up and login are real and stored in MongoDB Atlas. The menu, bag and checkout run in the browser only, so orders are not saved yet....

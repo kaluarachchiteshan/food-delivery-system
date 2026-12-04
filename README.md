@@ -83,4 +83,4 @@ Work happens on `feature/*` branches merged into `develop` through pull requests
 
 ## Current limits
 
-Sign up and login are real and stored in MongoDB Atlas. The menu, bag and checkout run in the browser only, so orders are not saved yet.
+Sign up and login are real and stored in MongoDB Atlas. The menu, bag and checkout run in the browser only, so orders are not saved yet....

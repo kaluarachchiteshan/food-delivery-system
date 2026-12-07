@@ -12,7 +12,8 @@ set -euo pipefail
 DOCKERHUB_USER="$(echo "$DOCKERHUB_USER" | tr '[:upper:]' '[:lower:]')"
 IMAGE_TAG="${IMAGE_TAG:-$(git rev-parse --short=12 HEAD)}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-food-delivery-ci}"
-
+# Keep using the rootless Docker daemon after switching to a temp Docker config
+export DOCKER_HOST="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
 # Log in with a throwaway Docker config, so the token is never saved in the
 # agent user's ~/.docker on a shared PC.
 export DOCKER_CONFIG

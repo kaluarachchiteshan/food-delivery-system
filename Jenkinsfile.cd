@@ -10,7 +10,7 @@
 pipeline {
 
     agent {
-        label 'rootless-docker'
+        label 'rootless-user-agent'
     }
 
     parameters {

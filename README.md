@@ -1,6 +1,6 @@
 # Crave Club: Food Delivery System
 
-A food ordering web app with a React frontend, a Node/Express API and MongoDB Atlas, packaged with Docker.
+A food ordering web app with a React frontend, a Node/Express API and MongoDB, packaged with Docker. Customers browse a menu served from the database, sign up, sign in, place orders and see their order history.
 
 ## Run with Docker
 
@@ -10,6 +10,20 @@ docker compose up -d --build
 ```
 
 Open http://localhost:8081. To stop it, run `docker compose down`. Data is stored in MongoDB Atlas.
+
+### Local database instead of Atlas
+
+To work without Atlas (offline, or on a network that blocks it), set this in `.env`:
+
+```
+MONGO_URI=mongodb://database:27017/food-delivery
+```
+
+and start with the `local-db` profile, which adds a MongoDB container with its data in the `mongo_data` volume:
+
+```bash
+docker compose --profile local-db up -d --build
+```
 
 ### MongoDB Atlas setup
 
@@ -22,9 +36,37 @@ Open http://localhost:8081. To stop it, run `docker compose down`. Data is store
 | Service    | Image                                  | Exposed            | Role                                      |
 | ---------- | -------------------------------------- | ------------------ | ----------------------------------------- |
 | `frontend` | Nginx (unprivileged), multi-stage build | `8081` on the host | Serves the site, forwards `/api` to backend |
-| `backend`  | Node 24 Alpine                         | Internal only      | Register and login API                    |
+| `backend`  | Node 24 Alpine                         | Internal only      | REST API: auth, menu, coupons, orders     |
+| `database` | MongoDB 8.3 (`local-db` profile only)  | Internal only      | Optional local database                   |
 
-The frontend starts once the backend reports healthy, which requires a working connection to Atlas.
+The frontend starts once the backend reports healthy, which requires a working database connection. On every start the backend loads the menu from `BackEnd/data/menu.js` into MongoDB, updating dishes that already exist.
+
+### API
+
+The browser calls the API on the same origin (`/api`); Nginx forwards it to the backend.
+
+| Method and path | Sign-in | Purpose |
+| --- | --- | --- |
+| `GET /api/health` | | `200` when MongoDB is connected, `503` otherwise |
+| `POST /api/auth/register` | | Create an account: `name`, `email`, `password` (6+ characters) |
+| `POST /api/auth/login` | | Returns a JWT and the user |
+| `GET /api/auth/me` | yes | Checks a saved token is still valid |
+| `GET /api/menu` | | Dishes and the pricing rules (free delivery threshold, delivery fee, tax rate) |
+| `GET /api/coupons/:code` | | Checks a promo code (`CRAVE10` gives 10% off) |
+| `POST /api/orders` | yes | Places an order: `items` (`dishId`, `quantity`), optional `coupon`, `delivery` (`name`, `address`, `phone`, `note`) |
+| `GET /api/orders` | yes | The signed-in customer's latest 20 orders |
+
+Send the token as `Authorization: Bearer <token>`. Order totals are always recalculated on the server from database prices.
+
+### Database
+
+MongoDB database `food-delivery`:
+
+| Collection | Holds |
+| --- | --- |
+| `users` | Name, email (stored lowercase, unique) and bcrypt password hash |
+| `dishes` | The menu, seeded from `BackEnd/data/menu.js` |
+| `orders` | Items with the price charged, totals, delivery details, status, owner |
 
 Useful commands:
 
@@ -35,7 +77,7 @@ docker compose logs -f backend
 
 ## Run without Docker
 
-Requires Node 22+. Set `MONGO_URI` in `BackEnd/.env` to your Atlas connection string.
+Requires Node 22+. Set `MONGO_URI` in `BackEnd/.env` to your Atlas connection string, or to a MongoDB on `localhost:27017`. Run the backend tests with `cd BackEnd && npm test`.
 
 ```bash
 cd BackEnd && cp .env.example .env && npm install && npm start
@@ -73,7 +115,7 @@ docker compose -f docker-compose.jenkins.yml exec jenkins cat /var/jenkins_home/
 ```
 
 Open http://localhost:8080, choose **Select plugins to install → None**, create
-the admin user, give the built-in node the label `rootless-docker` (the label
+the admin user, give the built-in node the label `rootless-user-agent` (the label
 both Jenkinsfiles ask for), then create the jobs as in
 [infra/README.md](infra/README.md). Jobs and settings stay in the `jenkins_home` volume.
 
@@ -83,4 +125,4 @@ Work happens on `feature/*` branches merged into `develop` through pull requests
 
 ## Current limits
 
-Sign up and login are real and stored in MongoDB Atlas. The menu, bag and checkout run in the browser only, so orders are not saved yet....
+Payment is not taken: an order is recorded and starts as "Order placed". There is no restaurant or admin screen yet to move orders to later statuses.

@@ -668,6 +668,46 @@ h1 em, h2 em { color: var(--chilli); font-style: normal; }
 /* ---------- Mobile bag bar ---------- */
 .mobile-bag-bar { display: none; }
 
+/* ---------- Account menu ---------- */
+.user-menu { position: relative; }
+.user-dropdown {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  min-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: rise .15s ease-out;
+}
+.user-dropdown p { display: grid; margin: 0 0 6px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); }
+.user-dropdown p small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.user-dropdown button { padding: 10px; border: 0; border-radius: 10px; background: none; font-size: 15px; font-weight: 600; text-align: left; }
+.user-dropdown button:hover { background: var(--sand); }
+
+/* ---------- Menu loading ---------- */
+.skeleton-card {
+  min-height: 420px;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--surface) 55%, transparent) 50%, transparent 70%) var(--sand);
+  background-size: 220% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+/* ---------- Order history ---------- */
+.orders-note { color: var(--muted); }
+.order-list { display: grid; flex: 1; gap: 12px; margin: 0; padding: 16px 0 0; overflow-y: auto; list-style: none; }
+.order-card { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; }
+.order-card-top, .order-card-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.order-card small, .order-card-bottom span { color: var(--muted); font-size: 13px; }
+.order-card p { margin: 4px 0; font-size: 15px; }
+.order-card-bottom strong { font: 800 18px var(--display); }
+.order-status { padding: 3px 10px; border-radius: 999px; color: var(--basil-text); background: var(--success-bg); font-size: 12px; font-weight: 700; }
+.order-status.status-cancelled { color: var(--error-fg); background: var(--error-bg); }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) {
   .header-inner { gap: 18px; }

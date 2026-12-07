@@ -309,7 +309,7 @@ function App() {
 
   const addToCart = (food) => {
     updateCart([...cart, { ...food, quantity: 1 }]);
-    notify(`${food.name} added to your bag`);
+    notify(`${food.name} added to your cart`);
   };
 
   const toggleFavorite = (food) => {
@@ -448,7 +448,7 @@ function App() {
 
   return (
     <div className={`app-shell ${showBagBar ? 'has-bag-bar' : ''}`}>
-      <div className="announcement">Free delivery on orders over {money(pricing.freeDeliveryAt)}. Use <strong>CRAVE10</strong> for 10% off your first bag.</div>
+      <div className="announcement">Free delivery on orders over {money(pricing.freeDeliveryAt)}. Use <strong>CRAVE10</strong> for 10% off your first order.</div>
 
       <header className="site-header">
         <div className="header-inner">
@@ -493,9 +493,9 @@ function App() {
             ) : (
               <button className="login-button" onClick={() => openSignIn('login')}>Log in</button>
             )}
-            <button className="bag-button" onClick={() => setCartOpen(true)} aria-label={`Open bag, ${itemCount} items`}>
+            <button className="bag-button" onClick={() => setCartOpen(true)} aria-label={`Open cart, ${itemCount} items`}>
               <Icon name="bag" size={18} />
-              <span className="bag-label">Your bag</span>
+              <span className="bag-label">Cart</span>
               <span className="bag-count">{itemCount}</span>
             </button>
           </div>
@@ -649,7 +649,7 @@ function App() {
                       <strong>{money(food.price)}</strong>
                       {inCart
                         ? <Quantity item={inCart} onChange={changeQuantity} />
-                        : <button className="add-button" onClick={() => addToCart(food)} aria-label={`Add ${food.name} to bag`}>Add +</button>}
+                        : <button className="add-button" onClick={() => addToCart(food)} aria-label={`Add ${food.name} to cart`}>Add +</button>}
                     </div>
                   </div>
                 </article>
@@ -700,7 +700,7 @@ function App() {
             <a href="#menu">Menu</a>
             <a href="#kitchens">Kitchens</a>
             <a href="#how-it-works">How it works</a>
-            <button onClick={() => setCartOpen(true)}>Your bag</button>
+            <button onClick={() => setCartOpen(true)}>Cart</button>
           </nav>
         </div>
         <small>© 2026 Crave Club · Free delivery on orders over {money(pricing.freeDeliveryAt)}</small>
@@ -709,7 +709,7 @@ function App() {
       {showBagBar && (
         <button className="mobile-bag-bar" onClick={() => setCartOpen(true)}>
           <span className="bag-count">{itemCount}</span>
-          <span>View your bag</span>
+          <span>View cart</span>
           <strong>{money(subtotal)}</strong>
         </button>
       )}
@@ -718,18 +718,18 @@ function App() {
 
       {cartOpen && (
         <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCart(); }}>
-          <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Your bag">
+          <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Cart">
             <div className="drawer-header">
               <div>
                 <div className="eyebrow">{checkout ? 'Almost time to eat' : 'The good stuff'}</div>
-                <h2>{checkout ? 'Delivery details' : 'Your bag'} <span>({itemCount})</span></h2>
+                <h2>{checkout ? 'Delivery details' : 'Cart'} <span>({itemCount})</span></h2>
               </div>
-              <button className="close-button" onClick={closeCart} aria-label="Close bag"><Icon name="close" size={18} /></button>
+              <button className="close-button" onClick={closeCart} aria-label="Close cart"><Icon name="close" size={18} /></button>
             </div>
             {!cart.length ? (
               <div className="empty-cart">
                 <span>🥡</span>
-                <h3>Your bag’s looking a little hungry.</h3>
+                <h3>Your cart’s looking a little hungry.</h3>
                 <p>Let’s fix that with something delicious.</p>
                 <button className="primary-button" onClick={() => { closeCart(); scrollToMenu(); }}>Explore the menu <Icon name="arrow" size={18} /></button>
               </div>
@@ -744,7 +744,7 @@ function App() {
                 <button className="primary-button checkout-submit" type="submit" disabled={placingOrder}>
                   {placingOrder ? 'Placing your order...' : `Place order · ${money(total)}`}
                 </button>
-                <button className="text-button back-to-bag" type="button" onClick={() => setCheckout(false)}>← Back to your bag</button>
+                <button className="text-button back-to-bag" type="button" onClick={() => setCheckout(false)}>← Back to cart</button>
               </form>
             ) : (
               <>

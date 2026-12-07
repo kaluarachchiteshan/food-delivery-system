@@ -1,0 +1,101 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="ci-cd" name="CI/CD pipeline">
+    <mxGraphModel dx="1000" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="760" pageHeight="640" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="github" value="&lt;b&gt;GitHub&lt;/b&gt;&lt;br&gt;branch main" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="80" y="30" width="200" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure" value="&lt;b&gt;Azure Container Apps&lt;/b&gt;&lt;br&gt;frontend + backend" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="400" y="30" width="200" height="50" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="ci" value="&lt;b&gt;CI job&lt;/b&gt;&lt;br&gt;Jenkinsfile.ci · agent rootless-user-agent" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=6;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="110" width="280" height="350" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci1" value="Checkout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="60" y="166" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci2" value="Frontend CI: npm ci, lint, build" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="60" y="212" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci3" value="Backend CI: npm ci, node --check" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="60" y="258" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci4" value="Docker image build (compose)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="60" y="304" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci5" value="Push to Docker Hub (main only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="60" y="350" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci6" value="Trigger CD (main only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="60" y="396" width="240" height="36" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="cd" value="&lt;b&gt;CD job: food-delivery-cd&lt;/b&gt;&lt;br&gt;Jenkinsfile.cd · agent rootless-user-agent" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;verticalAlign=top;spacingTop=6;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="400" y="110" width="280" height="350" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd1" value="Check images on Docker Hub" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="420" y="166" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd2" value="Deploy to Azure (az containerapp update)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="420" y="212" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="cd3" value="Smoke test: /healthz, /api/health" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="420" y="258" width="240" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="cdnote" value="Parameter IMAGE_TAG (commit or latest)&lt;br&gt;Build with Parameters = rollback" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=11;fontColor=#4d7a3a;" vertex="1" parent="1">
+          <mxGeometry x="420" y="320" width="240" height="40" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="dockerhub" value="&lt;b&gt;Docker Hub&lt;/b&gt; (public)&lt;br&gt;food-delivery-backend / frontend&lt;br&gt;tags: commit + latest" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="240" y="510" width="240" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e1" value="push / merge" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;fontSize=11;" edge="1" parent="1" source="github" target="ci">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ci1" target="ci2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ci2" target="ci3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ci3" target="ci4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ci4" target="ci5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="ci5" target="ci6">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="cd1" target="cd2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="cd2" target="cd3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e9" value="IMAGE_TAG" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="ci6" target="cd1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="414"/>
+              <mxPoint x="360" y="184"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" value="docker push" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;fontSize=11;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="ci" target="dockerhub">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e11" value="image pull" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;fontSize=11;exitX=1;exitY=0.5;entryX=0.5;entryY=1;" edge="1" parent="1" source="dockerhub" target="cd">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e12" value="deploy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;fontSize=11;" edge="1" parent="1" source="cd" target="azure">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

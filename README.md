@@ -115,7 +115,7 @@ docker compose -f docker-compose.jenkins.yml exec jenkins cat /var/jenkins_home/
 ```
 
 Open http://localhost:8080, choose **Select plugins to install → None**, create
-the admin user, give the built-in node the label `rootless-docker` (the label
+the admin user, give the built-in node the label `rootless-user-agent` (the label
 both Jenkinsfiles ask for), then create the jobs as in
 [infra/README.md](infra/README.md). Jobs and settings stay in the `jenkins_home` volume.
 

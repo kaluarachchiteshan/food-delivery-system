@@ -66,6 +66,7 @@ const CURRENCY_NOTE = 'LKR display at a fixed demo rate of LKR 300 per USD. No p
 // the existing Unsplash URL convention, without changing the API or database.
 const LOCAL_IMAGES = {
   'photo-1574071318508-1cdbab80d002': 'hero-pizza.webp',
+  'crave-evening-table': 'evening-pizza-table.webp',
   'photo-1568901346375-23c9450c58cd': 'double-smash.webp',
   'photo-1579751626657-72bc17010498': 'wood-fired-classic.webp',
   'photo-1512621776951-a57141f2eefd': 'rainbow-chickpea-bowl.webp',
@@ -349,8 +350,8 @@ function App() {
     setAuthOpen(true);
   };
 
-  const applyCoupon = async () => {
-    const code = coupon.trim();
+  const applyCoupon = async (enteredCode = coupon) => {
+    const code = enteredCode.trim();
     if (!code) return;
     try {
       const found = await api(`/api/coupons/${encodeURIComponent(code)}`);
@@ -447,21 +448,14 @@ function App() {
 
   return (
     <div className={`app-shell ${showBagBar ? 'has-bag-bar' : ''}`}>
-      <div className="announcement"><strong>10% off</strong> with code <strong>CRAVE10</strong> <span className="announcement-separator">|</span> Free delivery from {money(pricing.freeDeliveryAt)}</div>
-
       <header className="site-header">
         <div className="header-inner">
-          <Brand />
-          <button className="delivery-location" onClick={() => setCartOpen(true)}>
-            <Icon name="pin" size={18} />
-            <span><small>Delivery</small><strong>Address at checkout</strong></span>
-          </button>
           <nav className="header-links" aria-label="Main navigation">
-            <a href="#menu" onClick={resetFilters}>Full menu</a>
-            <a href="#menu" onClick={() => { setSearch(''); setActiveCategory('Pizza'); }}>Pizza</a>
+            <a href="#menu" onClick={resetFilters}>Menu</a>
             <a href="#kitchens">Kitchens</a>
             <a href="#how-it-works">How it works</a>
           </nav>
+          <Brand />
           <div className="header-actions">
             <button
               className="theme-toggle"
@@ -504,25 +498,29 @@ function App() {
 
       <main id="top">
         <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-art">
+            <FoodImage id="crave-evening-table" width={1800} alt="Wood-fired pizza on a rustic restaurant table" fetchPriority="high" />
+          </div>
           <div className="hero-copy">
-            <h1 id="hero-title">Fresh pizza,<br /><em>made for sharing.</em></h1>
-            <p>Wood-fired favourites, handcrafted burgers and more from our kitchens. Order to your door.</p>
+            <h1 id="hero-title">The good<br />food club.</h1>
+            <p>Pizza from the oven, burgers from the grill. Your favourite kitchens, all in one place.</p>
             <div className="hero-actions">
-              <button className="primary-button" onClick={() => { setSearch(''); setActiveCategory('Pizza'); scrollToMenu(); }}>Order pizza <Icon name="arrow" size={18} /></button>
-              <button className="hero-secondary" onClick={() => { resetFilters(); scrollToMenu(); }}>View full menu</button>
+              <button className="primary-button" onClick={() => { resetFilters(); scrollToMenu(); }}>Browse menu <Icon name="arrow" size={18} /></button>
+              <button className="hero-secondary" onClick={() => { setSearch(''); setActiveCategory('Pizza'); scrollToMenu(); }}>Order pizza</button>
             </div>
           </div>
-          <div className="hero-art">
-            <FoodImage id="photo-1574071318508-1cdbab80d002" width={1400} alt="Freshly baked margherita pizza topped with basil" fetchPriority="high" />
+        </section>
+
+        <section className="order-benefits" aria-label="Ordering offers">
+          <div className="benefits-inner">
+            <div className="benefit-delivery"><Icon name="scooter" size={32} /><div><strong>Delivered to your door</strong><span>Free delivery from {money(pricing.freeDeliveryAt)}</span></div></div>
+            <div className="benefit-offer"><div><strong>Save 10% on your order</strong><span>Use promo code CRAVE10</span></div><button className="offer-code" onClick={() => { setCoupon('CRAVE10'); applyCoupon('CRAVE10'); }} disabled={couponApplied?.code === 'CRAVE10'}>{couponApplied?.code === 'CRAVE10' ? 'Applied' : 'Apply offer'}<Icon name={couponApplied?.code === 'CRAVE10' ? 'check' : 'arrow'} size={16} /></button></div>
           </div>
         </section>
 
         <section className="menu-section" id="menu">
           <div className="section-topline">
-            <div><h2>Our menu</h2><p className="currency-note">{CURRENCY_NOTE}</p></div>
-          </div>
-
-          <div className="menu-toolbar">
+            <div><h2>Explore our menu</h2><p className="currency-note">{CURRENCY_NOTE}</p></div>
             <div className="search-box">
               <Icon name="search" size={20} />
               <input
@@ -537,86 +535,91 @@ function App() {
                 : <kbd>Ctrl K</kbd>}
             </div>
 
-            <div className="category-list" role="group" aria-label="Filter by food category">
-              {chips.map((category) => (
-                <button
-                  key={category.name}
-                  className={`category-chip ${activeCategory === category.name ? 'selected' : ''}`}
-                  aria-pressed={activeCategory === category.name}
-                  onClick={() => setActiveCategory(category.name)}
-                >
-                  {category.name === SAVED && <Icon name="heart" size={16} />}{category.name}
-                  {category.count > 0 && <b>{category.count}</b>}
-                </button>
-              ))}
+          </div>
+          <div className="menu-layout">
+            <aside className="menu-sidebar" aria-label="Menu categories">
+              <h3>Categories</h3>
+              <div className="category-list" role="group" aria-label="Filter by food category">
+                {chips.map((category) => (
+                  <button
+                    key={category.name}
+                    className={`category-chip ${activeCategory === category.name ? 'selected' : ''}`}
+                    aria-pressed={activeCategory === category.name}
+                    onClick={() => setActiveCategory(category.name)}
+                  >
+                    {category.name === SAVED && <Icon name="heart" size={16} />}{category.name}
+                    {category.count > 0 && <b>{category.count}</b>}
+                  </button>
+                ))}
+              </div>
+            </aside>
+            <div className="menu-results">
+              {menu.status === 'ready' && (
+                <p className="results-count" aria-live="polite">
+                  {filteredFood.length} {filteredFood.length === 1 ? 'dish' : 'dishes'}
+                  {search && <> for “{search}”</>}
+                </p>
+              )}
+
+              {menu.status === 'loading' && (
+                <div className="food-grid" aria-busy="true" aria-label="Loading the menu">
+                  {Array.from({ length: 4 }, (_, index) => <div className="food-card skeleton-card" key={index} />)}
+                </div>
+              )}
+
+              {menu.status === 'error' && (
+                <div className="empty-results" role="alert">
+                  <span>🍳</span>
+                  <h3>The menu is warming up.</h3>
+                  <p>{menu.error}</p>
+                  <button className="primary-button" onClick={loadMenu}>Try again</button>
+                </div>
+              )}
+
+              <div className="food-grid" hidden={menu.status !== 'ready'}>
+                {filteredFood.map((food) => {
+                  const isFavorite = favorites.includes(food.id);
+                  const inCart = cart.find((item) => item.id === food.id);
+                  return (
+                    <article className="food-card" key={food.id}>
+                      <div className="food-image-wrap">
+                        <FoodImage id={food.image} alt={food.name} loading="lazy" />
+                        <button
+                          className={`favorite-button ${isFavorite ? 'is-favorite' : ''}`}
+                          aria-label={isFavorite ? `Remove ${food.name} from favorites` : `Save ${food.name} to favorites`}
+                          aria-pressed={isFavorite}
+                          onClick={() => toggleFavorite(food)}
+                        ><Icon name="heart" size={18} filled={isFavorite} /></button>
+                      </div>
+                      <div className="food-card-content">
+                        <div className="food-meta">
+                          <span className="food-rating"><Icon name="star" size={14} filled />{Number(food.rating).toFixed(1)}</span>
+                          <span>{food.time}</span>
+                        </div>
+                        <h3>{food.name}</h3>
+                        <p className="food-restaurant">{food.restaurant} <span>· {food.tag}</span></p>
+                        <p className="food-description">{food.description}</p>
+                        <div className="food-footer">
+                          <strong>{money(food.price)}</strong>
+                          {inCart
+                            ? <Quantity item={inCart} onChange={changeQuantity} />
+                            : <button className="add-button" onClick={() => addToCart(food)} aria-label={`Add ${food.name} to cart`}>Add to cart <span aria-hidden="true">+</span></button>}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              {menu.status === 'ready' && !filteredFood.length && (
+                <div className="empty-results">
+                  <span>🥣</span>
+                  <h3>{activeCategory === SAVED && !search ? 'Nothing saved yet.' : 'No bites found just yet.'}</h3>
+                  <p>{activeCategory === SAVED && !search ? 'Tap the heart on a dish to keep it here.' : 'Try another search or choose a different category.'}</p>
+                  <button className="text-button" onClick={resetFilters}>Show me everything</button>
+                </div>
+              )}
             </div>
           </div>
-
-          {menu.status === 'ready' && (
-            <p className="results-count" aria-live="polite">
-              {filteredFood.length} {filteredFood.length === 1 ? 'dish' : 'dishes'}
-              {search && <> for “{search}”</>}
-            </p>
-          )}
-
-          {menu.status === 'loading' && (
-            <div className="food-grid" aria-busy="true" aria-label="Loading the menu">
-              {Array.from({ length: 4 }, (_, index) => <div className="food-card skeleton-card" key={index} />)}
-            </div>
-          )}
-
-          {menu.status === 'error' && (
-            <div className="empty-results" role="alert">
-              <span>🍳</span>
-              <h3>The menu is warming up.</h3>
-              <p>{menu.error}</p>
-              <button className="primary-button" onClick={loadMenu}>Try again</button>
-            </div>
-          )}
-
-          <div className="food-grid" hidden={menu.status !== 'ready'}>
-            {filteredFood.map((food) => {
-              const isFavorite = favorites.includes(food.id);
-              const inCart = cart.find((item) => item.id === food.id);
-              return (
-                <article className="food-card" key={food.id}>
-                  <div className="food-image-wrap">
-                    <FoodImage id={food.image} alt={food.name} loading="lazy" />
-                    <span className="food-tag">{food.tag}</span>
-                    <button
-                      className={`favorite-button ${isFavorite ? 'is-favorite' : ''}`}
-                      aria-label={isFavorite ? `Remove ${food.name} from favorites` : `Save ${food.name} to favorites`}
-                      aria-pressed={isFavorite}
-                      onClick={() => toggleFavorite(food)}
-                    ><Icon name="heart" size={18} filled={isFavorite} /></button>
-                  </div>
-                  <div className="food-card-content">
-                    <div className="food-meta">
-                      <span className="food-rating"><Icon name="star" size={14} filled />{Number(food.rating).toFixed(1)}</span>
-                      <span>{food.time}</span>
-                    </div>
-                    <h3>{food.name}</h3>
-                    <p className="food-restaurant">{food.restaurant}</p>
-                    <p className="food-description">{food.description}</p>
-                    <div className="food-footer">
-                      <strong>{money(food.price)}</strong>
-                      {inCart
-                        ? <Quantity item={inCart} onChange={changeQuantity} />
-                        : <button className="add-button" onClick={() => addToCart(food)} aria-label={`Add ${food.name} to cart`}>Add to cart <span aria-hidden="true">+</span></button>}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          {menu.status === 'ready' && !filteredFood.length && (
-            <div className="empty-results">
-              <span>🥣</span>
-              <h3>{activeCategory === SAVED && !search ? 'Nothing saved yet.' : 'No bites found just yet.'}</h3>
-              <p>{activeCategory === SAVED && !search ? 'Tap the heart on a dish to keep it here.' : 'Try another search or choose a different category.'}</p>
-              <button className="text-button" onClick={resetFilters}>Show me everything</button>
-            </div>
-          )}
         </section>
 
         <section className="kitchens" id="kitchens">

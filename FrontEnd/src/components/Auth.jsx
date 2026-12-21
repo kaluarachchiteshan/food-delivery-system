@@ -50,9 +50,8 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
 
   return (
     <div className="auth-content">
-      <div className="auth-eyebrow">Good food starts here</div>
-      <h2>{isLogin ? 'Welcome back.' : 'Come on in.'}</h2>
-      <p className="auth-subtitle">{isLogin ? 'Your next favorite meal is just a sign-in away.' : 'Create an account and make every craving count.'}</p>
+      <h2>{isLogin ? 'Welcome back.' : 'Create an account'}</h2>
+      <p className="auth-subtitle">{isLogin ? 'Sign in to order and view your order history.' : 'Join Crave Club to place and manage your orders.'}</p>
       <form onSubmit={handleSubmit} className="auth-form">
         {!isLogin && (
           <label>
@@ -96,10 +95,9 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
         </button>
       </form>
       <p className="auth-switch">
-        {isLogin ? 'New around here? ' : 'Already part of the club? '}
+        {isLogin ? 'New to Crave Club? ' : 'Already have an account? '}
         <button type="button" onClick={switchMode}>{isLogin ? 'Create an account' : 'Sign in'}</button>
       </p>
-      <p className="auth-footnote">By continuing, you agree to our Terms &amp; Privacy Policy.</p>
     </div>
   );
 }

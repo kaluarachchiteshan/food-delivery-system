@@ -15,15 +15,7 @@ const STATUS_LABELS = {
   cancelled: 'Cancelled',
 };
 
-const CATEGORIES = [
-  { name: ALL, emoji: '🍽️' },
-  { name: 'Burgers', emoji: '🍔' },
-  { name: 'Pizza', emoji: '🍕' },
-  { name: 'Healthy', emoji: '🥑' },
-  { name: 'Pasta', emoji: '🍝' },
-  { name: 'Comfort food', emoji: '🍗' },
-  { name: 'Breakfast', emoji: '🥞' },
-];
+const CATEGORIES = [ALL, 'Burgers', 'Pizza', 'Healthy', 'Pasta', 'Comfort food', 'Breakfast'].map((name) => ({ name }));
 
 const ICONS = {
   arrow: <path d="M7 17 17 7M8 7h9v9" />,
@@ -60,8 +52,26 @@ function Icon({ name, size = 20, filled = false }) {
 }
 
 const money = (value) => `$${value.toFixed(2)}`;
+// Local illustrative photographs for the existing menu keep the demo usable
+// even when external image CDNs are unavailable. New menu image IDs still use
+// the existing Unsplash URL convention, without changing the API or database.
+const LOCAL_IMAGES = {
+  'photo-1574071318508-1cdbab80d002': 'hero-pizza.webp',
+  'photo-1568901346375-23c9450c58cd': 'double-smash.webp',
+  'photo-1579751626657-72bc17010498': 'wood-fired-classic.webp',
+  'photo-1512621776951-a57141f2eefd': 'rainbow-chickpea-bowl.webp',
+  'photo-1621996346565-e3dbc646d9a9': 'slow-cooked-beef-penne.webp',
+  'photo-1606755962773-d324e0a13086': 'loaded-chicken-brioche.webp',
+  'photo-1513104890138-7c749659a591': 'rosemary-four-cheese.webp',
+  'photo-1562967914-608f82629710': 'golden-chicken-tenders.webp',
+  'photo-1528207776546-365bb710ee93': 'blueberry-banana-pancakes.webp',
+  'photo-1565299624946-b28f40a0ae38': 'restaurant-table.webp',
+};
+
 const imageUrl = (id, width = 700) =>
-  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=80`;
+  LOCAL_IMAGES[id]
+    ? `${import.meta.env.BASE_URL}images/${LOCAL_IMAGES[id]}`
+    : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=80`;
 
 // Keeps the layout intact when the image CDN is unreachable (offline demos, locked-down networks).
 function FoodImage({ id, width, alt, ...props }) {
@@ -99,8 +109,8 @@ const prefersDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').ma
 function Brand({ className = '' }) {
   return (
     <a className={`brand ${className}`} href="#top" aria-label="Crave Club home">
-      <span className="brand-mark">c<span>.</span></span>
-      <span className="brand-name">crave<span>club</span></span>
+      <span className="brand-mark" aria-hidden="true">C</span>
+      <span className="brand-name">Crave <span>Club</span></span>
     </a>
   );
 }
@@ -175,26 +185,6 @@ function App() {
     setTheme(next);
     try { localStorage.setItem('crave-theme', next); } catch { /* storage unavailable */ }
   };
-
-  // Fades sections in as they scroll into view. Skipped for reduced motion.
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return undefined;
-    const root = document.documentElement;
-    root.classList.add('reveal-ready');
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12 });
-    document.querySelectorAll('[data-reveal]').forEach((element) => observer.observe(element));
-    return () => {
-      observer.disconnect();
-      root.classList.remove('reveal-ready');
-    };
-  }, []);
 
   const closeCart = () => {
     setCartOpen(false);
@@ -443,12 +433,12 @@ function App() {
     if (!isActive) scrollToMenu();
   };
 
-  const chips = [...CATEGORIES, { name: SAVED, emoji: '❤️', count: favorites.length }];
+  const chips = [...CATEGORIES, { name: SAVED, count: favorites.length }];
   const showBagBar = itemCount > 0 && !overlayOpen;
 
   return (
     <div className={`app-shell ${showBagBar ? 'has-bag-bar' : ''}`}>
-      <div className="announcement">Free delivery on orders over {money(pricing.freeDeliveryAt)}. Use <strong>CRAVE10</strong> for 10% off your first order.</div>
+      <div className="announcement">Free delivery on orders of {money(pricing.freeDeliveryAt)} or more. Use <strong>CRAVE10</strong> for 10% off.</div>
 
       <header className="site-header">
         <div className="header-inner">
@@ -503,43 +493,26 @@ function App() {
       </header>
 
       <main id="top">
-        <section className="hero">
+        <section className="hero" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <div className="eyebrow">Your neighborhood, delivered</div>
-            <h1>A little joy. Right to your <em>door.</em></h1>
-            <p>Good food from the spots you love, and the ones you’re about to. Delivered while it’s still delicious.</p>
+            <h1 id="hero-title">Good food.<br /><em>Closer to home.</em></h1>
+            <p>Discover thoughtfully made dishes from your favorite local kitchens. Order something delicious and let us bring it to your table.</p>
             <div className="hero-actions">
-              <button className="primary-button on-dark" onClick={scrollToMenu}>Find your next favorite <Icon name="arrow" size={18} /></button>
-              <a className="text-link" href="#how-it-works">How it works</a>
+              <button className="primary-button" onClick={scrollToMenu}>Explore the menu <Icon name="arrow" size={18} /></button>
+              <a className="text-link" href="#kitchens">Discover kitchens</a>
             </div>
-            <dl className="hero-stats">
-              <div><dt>4.9★</dt><dd>neighborhood rating</dd></div>
-              <div><dt>25 min</dt><dd>average delivery</dd></div>
-              <div><dt>12k+</dt><dd>happy neighbors</dd></div>
-            </dl>
           </div>
           <div className="hero-art">
-            <div className="plate">
-              <FoodImage id="photo-1574071318508-1cdbab80d002" width={1100} alt="Freshly baked margherita pizza topped with basil" fetchPriority="high" />
-            </div>
-            <svg className="spin-badge" viewBox="0 0 120 120" aria-hidden="true">
-              <defs><path id="badge-circle" d="M60 60m-43 0a43 43 0 1 1 86 0a43 43 0 1 1-86 0" /></defs>
-              <text><textPath href="#badge-circle">MADE WITH A LITTLE EXTRA LOVE • FRESH •</textPath></text>
-            </svg>
-            <div className="floating-note">
-              <span className="note-icon"><Icon name="scooter" size={22} /></span>
-              <span><strong>At your door</strong><small>in about 25 min</small></span>
-            </div>
+            <FoodImage id="photo-1574071318508-1cdbab80d002" width={1400} alt="Freshly baked margherita pizza topped with basil" fetchPriority="high" />
           </div>
         </section>
 
-        <section className="kitchens" id="kitchens" data-reveal>
+        <section className="kitchens" id="kitchens">
           <div className="kitchens-heading">
             <div>
-              <div className="eyebrow">Local favorites</div>
-              <h2>Kitchens near you</h2>
+              <h2>Our kitchens</h2>
             </div>
-            <p>Tap a kitchen to see only its dishes.</p>
+            <p>Select a kitchen to discover its menu.</p>
           </div>
           <div className="kitchen-list">
             {kitchens.map((kitchen) => (
@@ -565,8 +538,7 @@ function App() {
 
         <section className="menu-section" id="menu">
           <div className="section-topline">
-            <div className="eyebrow">A very good place to start</div>
-            <h2>What sounds <em>good?</em></h2>
+            <h2>Explore the menu</h2>
           </div>
 
           <div className="menu-toolbar">
@@ -575,7 +547,7 @@ function App() {
               <input
                 ref={searchInputRef}
                 aria-label="Search dishes and restaurants"
-                placeholder="Dishes, restaurants, cravings..."
+                placeholder="Search dishes or kitchens"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -592,7 +564,7 @@ function App() {
                   aria-pressed={activeCategory === category.name}
                   onClick={() => setActiveCategory(category.name)}
                 >
-                  <span>{category.emoji}</span>{category.name}
+                  {category.name === SAVED && <Icon name="heart" size={16} />}{category.name}
                   {category.count > 0 && <b>{category.count}</b>}
                 </button>
               ))}
@@ -622,11 +594,11 @@ function App() {
           )}
 
           <div className="food-grid" hidden={menu.status !== 'ready'}>
-            {filteredFood.map((food, index) => {
+            {filteredFood.map((food) => {
               const isFavorite = favorites.includes(food.id);
               const inCart = cart.find((item) => item.id === food.id);
               return (
-                <article className="food-card" key={food.id} style={{ '--i': index }}>
+                <article className="food-card" key={food.id}>
                   <div className="food-image-wrap">
                     <FoodImage id={food.image} alt={food.name} loading="lazy" />
                     <span className="food-tag">{food.tag}</span>
@@ -649,7 +621,7 @@ function App() {
                       <strong>{money(food.price)}</strong>
                       {inCart
                         ? <Quantity item={inCart} onChange={changeQuantity} />
-                        : <button className="add-button" onClick={() => addToCart(food)} aria-label={`Add ${food.name} to cart`}>Add +</button>}
+                        : <button className="add-button" onClick={() => addToCart(food)} aria-label={`Add ${food.name} to cart`}>Add to cart <span aria-hidden="true">+</span></button>}
                     </div>
                   </div>
                 </article>
@@ -668,25 +640,15 @@ function App() {
 
         <section className="promise-section" id="how-it-works">
           <div className="promise-inner">
-            <div className="promise-heading" data-reveal>
-              <div className="eyebrow">The Crave Club way</div>
-              <h2>Good food. <em>No fuss.</em></h2>
-              <p>A neighborhood favorite, from first tap to first bite.</p>
+            <div className="promise-heading">
+              <h2>How it works</h2>
             </div>
-            <ol className="promise-grid" data-reveal>
-              <li><span className="promise-number">1</span><h3>Find your thing</h3><p>Browse the best local kitchens, picked with your cravings in mind.</p></li>
-              <li><span className="promise-number">2</span><h3>Make it yours</h3><p>Choose your favorites, add a little extra, and we’ll handle the details.</p></li>
-              <li><span className="promise-number">3</span><h3>Dig right in</h3><p>We bring it to your door fresh, fast, and ready for that first bite.</p></li>
+            <ol className="promise-grid">
+              <li><span className="promise-icon"><Icon name="search" size={25} /></span><h3>Find a dish</h3><p>Explore local kitchens and find something you love.</p></li>
+              <li><span className="promise-icon"><Icon name="bag" size={25} /></span><h3>Place your order</h3><p>Add your favorites to your cart and enter your delivery details.</p></li>
+              <li><span className="promise-icon"><Icon name="scooter" size={25} /></span><h3>Enjoy your meal</h3><p>Your dishes are prepared and delivered to your door.</p></li>
             </ol>
           </div>
-        </section>
-
-        <section className="bottom-cta" data-reveal>
-          <div>
-            <div className="eyebrow">Your next great meal is right here</div>
-            <h2>Go on, get a little crave-y.</h2>
-          </div>
-          <button className="primary-button on-accent" onClick={scrollToMenu}>Explore the menu <Icon name="arrow" size={18} /></button>
         </section>
       </main>
 
@@ -694,7 +656,7 @@ function App() {
         <div className="footer-top">
           <div className="footer-about">
             <Brand className="footer-brand" />
-            <p>Good food brings us together.</p>
+            <p>Local kitchens. Delivered to your door.</p>
           </div>
           <nav className="footer-links" aria-label="Footer navigation">
             <a href="#menu">Menu</a>
@@ -703,7 +665,7 @@ function App() {
             <button onClick={() => setCartOpen(true)}>Cart</button>
           </nav>
         </div>
-        <small>© 2026 Crave Club · Free delivery on orders over {money(pricing.freeDeliveryAt)}</small>
+        <small>© 2026 Crave Club · Free delivery on orders of {money(pricing.freeDeliveryAt)} or more</small>
       </footer>
 
       {showBagBar && (
@@ -721,7 +683,6 @@ function App() {
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Cart">
             <div className="drawer-header">
               <div>
-                <div className="eyebrow">{checkout ? 'Almost time to eat' : 'The good stuff'}</div>
                 <h2>{checkout ? 'Delivery details' : 'Cart'} <span>({itemCount})</span></h2>
               </div>
               <button className="close-button" onClick={closeCart} aria-label="Close cart"><Icon name="close" size={18} /></button>
@@ -729,13 +690,13 @@ function App() {
             {!cart.length ? (
               <div className="empty-cart">
                 <span>🥡</span>
-                <h3>Your cart’s looking a little hungry.</h3>
-                <p>Let’s fix that with something delicious.</p>
+                <h3>Your cart is empty.</h3>
+                <p>Explore the menu to add your favorite dishes.</p>
                 <button className="primary-button" onClick={() => { closeCart(); scrollToMenu(); }}>Explore the menu <Icon name="arrow" size={18} /></button>
               </div>
             ) : checkout ? (
               <form className="checkout-form" onSubmit={placeOrder}>
-                <p className="checkout-intro">Where should we bring all that goodness?</p>
+                <p className="checkout-intro">Enter your delivery information.</p>
                 <label>Your name<input name="name" autoComplete="name" defaultValue={user?.name || ''} placeholder="Alex Morgan" required /></label>
                 <label>Delivery address<input name="address" autoComplete="street-address" placeholder="123 Your Street, Apt 4" required /></label>
                 <label>Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="(555) 123-4567" required /></label>
@@ -796,7 +757,6 @@ function App() {
           <div className="auth-modal" role="dialog" aria-modal="true" aria-label={authMode === 'login' ? 'Log in' : 'Create an account'}>
             <div className="auth-photo">
               <FoodImage id="photo-1565299624946-b28f40a0ae38" width={700} alt="" />
-              <p>Good food brings us together.</p>
             </div>
             <div className="auth-panel">
               <button className="close-button auth-close" onClick={() => { setAuthOpen(false); setResumeCheckout(false); }} aria-label="Close"><Icon name="close" size={18} /></button>
@@ -811,15 +771,14 @@ function App() {
           <div className="order-modal" role="dialog" aria-modal="true" aria-label="Order confirmed">
             <button className="close-button order-close" onClick={() => setOrder(null)} aria-label="Close"><Icon name="close" size={18} /></button>
             <div className="order-check"><Icon name="check" size={30} /></div>
-            <div className="eyebrow">That was a good choice</div>
-            <h2>It’s happening.</h2>
+            <h2>Order confirmed.</h2>
             <p>Thanks, {order.delivery.name}! Your {order.itemCount === 1 ? 'item is' : `${order.itemCount} items are`} being made fresh and will be at your door in about <strong>{order.eta}</strong>.</p>
             <dl className="order-details">
               <div><dt>Order number</dt><dd>#{order.orderNumber}</dd></div>
               <div><dt>Delivering to</dt><dd>{order.delivery.address}</dd></div>
-              <div><dt>Total charged</dt><dd>{money(order.total)}{order.coupon && ` (${order.coupon} applied)`}</dd></div>
+              <div><dt>Order total</dt><dd>{money(order.total)}{order.coupon && ` (${order.coupon} applied)`}</dd></div>
             </dl>
-            <button className="primary-button" onClick={() => setOrder(null)}>Sounds delicious</button>
+            <button className="primary-button" onClick={() => setOrder(null)}>Continue browsing</button>
             <button className="text-button" onClick={() => { setOrder(null); openOrders(); }}>See your orders</button>
           </div>
         </div>
@@ -830,7 +789,6 @@ function App() {
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Your orders">
             <div className="drawer-header">
               <div>
-                <div className="eyebrow">Order history</div>
                 <h2>Your orders</h2>
               </div>
               <button className="close-button" onClick={() => setOrdersView(null)} aria-label="Close orders"><Icon name="close" size={18} /></button>

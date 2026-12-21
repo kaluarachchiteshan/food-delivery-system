@@ -15,7 +15,7 @@ const STATUS_LABELS = {
   cancelled: 'Cancelled',
 };
 
-const CATEGORIES = [ALL, 'Burgers', 'Pizza', 'Healthy', 'Pasta', 'Comfort food', 'Breakfast'].map((name) => ({ name }));
+const CATEGORIES = [ALL, 'Pizza', 'Burgers', 'Pasta', 'Comfort food', 'Healthy', 'Breakfast'].map((name) => ({ name }));
 
 const ICONS = {
   arrow: <path d="M7 17 17 7M8 7h9v9" />,
@@ -51,7 +51,16 @@ function Icon({ name, size = 20, filled = false }) {
   );
 }
 
-const money = (value) => `$${value.toFixed(2)}`;
+// Presentation-only conversion: the existing API and its calculations use USD.
+// A fixed demonstration rate keeps all menu, cart and server order totals consistent.
+// This is not a live FX rate or a change to the stored currency.
+const LKR_PER_USD = 300;
+const lkrFormatter = new Intl.NumberFormat('en-LK', {
+  style: 'currency', currency: 'LKR', currencyDisplay: 'code',
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+const money = (value) => lkrFormatter.format(value * LKR_PER_USD);
+const CURRENCY_NOTE = 'LKR display at a fixed demo rate of LKR 300 per USD. No payment is collected.';
 // Local illustrative photographs for the existing menu keep the demo usable
 // even when external image CDNs are unavailable. New menu image IDs still use
 // the existing Unsplash URL convention, without changing the API or database.
@@ -286,7 +295,7 @@ function App() {
     const query = search.trim().toLowerCase();
     const matchesSearch = !query || `${item.name} ${item.restaurant} ${item.category} ${item.description}`.toLowerCase().includes(query);
     return matchesCategory && matchesSearch;
-  }), [dishes, activeCategory, search, favorites]);
+  }).sort((a, b) => Number(b.category === 'Pizza') - Number(a.category === 'Pizza')), [dishes, activeCategory, search, favorites]);
 
   // An estimate with the server's numbers; the server recalculates when the order is placed.
   const roundCents = (value) => Math.round(value * 100) / 100;
@@ -438,17 +447,18 @@ function App() {
 
   return (
     <div className={`app-shell ${showBagBar ? 'has-bag-bar' : ''}`}>
-      <div className="announcement">Free delivery on orders of {money(pricing.freeDeliveryAt)} or more. Use <strong>CRAVE10</strong> for 10% off.</div>
+      <div className="announcement"><strong>10% off</strong> with code <strong>CRAVE10</strong> <span className="announcement-separator">|</span> Free delivery from {money(pricing.freeDeliveryAt)}</div>
 
       <header className="site-header">
         <div className="header-inner">
           <Brand />
-          <button className="delivery-location" onClick={() => notify('Delivering to Brooklyn, NY')}>
+          <button className="delivery-location" onClick={() => setCartOpen(true)}>
             <Icon name="pin" size={18} />
-            <span><small>Delivering to</small><strong>Brooklyn, NY</strong></span>
+            <span><small>Delivery</small><strong>Address at checkout</strong></span>
           </button>
           <nav className="header-links" aria-label="Main navigation">
-            <a href="#menu">Menu</a>
+            <a href="#menu" onClick={resetFilters}>Full menu</a>
+            <a href="#menu" onClick={() => { setSearch(''); setActiveCategory('Pizza'); }}>Pizza</a>
             <a href="#kitchens">Kitchens</a>
             <a href="#how-it-works">How it works</a>
           </nav>
@@ -495,11 +505,11 @@ function App() {
       <main id="top">
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <h1 id="hero-title">Good food.<br /><em>Closer to home.</em></h1>
-            <p>Discover thoughtfully made dishes from your favorite local kitchens. Order something delicious and let us bring it to your table.</p>
+            <h1 id="hero-title">Fresh pizza,<br /><em>made for sharing.</em></h1>
+            <p>Wood-fired favourites, handcrafted burgers and more from our kitchens. Order to your door.</p>
             <div className="hero-actions">
-              <button className="primary-button" onClick={scrollToMenu}>Explore the menu <Icon name="arrow" size={18} /></button>
-              <a className="text-link" href="#kitchens">Discover kitchens</a>
+              <button className="primary-button" onClick={() => { setSearch(''); setActiveCategory('Pizza'); scrollToMenu(); }}>Order pizza <Icon name="arrow" size={18} /></button>
+              <button className="hero-secondary" onClick={() => { resetFilters(); scrollToMenu(); }}>View full menu</button>
             </div>
           </div>
           <div className="hero-art">
@@ -507,38 +517,9 @@ function App() {
           </div>
         </section>
 
-        <section className="kitchens" id="kitchens">
-          <div className="kitchens-heading">
-            <div>
-              <h2>Our kitchens</h2>
-            </div>
-            <p>Select a kitchen to discover its menu.</p>
-          </div>
-          <div className="kitchen-list">
-            {kitchens.map((kitchen) => (
-              <button
-                key={kitchen.name}
-                className={`kitchen ${search === kitchen.name ? 'selected' : ''}`}
-                aria-pressed={search === kitchen.name}
-                onClick={() => chooseKitchen(kitchen)}
-              >
-                <span className="kitchen-photo"><FoodImage id={kitchen.image} width={200} alt="" loading="lazy" /></span>
-                <span className="kitchen-info">
-                  <strong>{kitchen.name}</strong>
-                  <small>{kitchen.cuisine} · {kitchen.time}</small>
-                  <span className="kitchen-meta">
-                    <span className="food-rating"><Icon name="star" size={13} filled />{kitchen.rating}</span>
-                    <span>{kitchen.dishes} {kitchen.dishes === 1 ? 'dish' : 'dishes'}</span>
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-
         <section className="menu-section" id="menu">
           <div className="section-topline">
-            <h2>Explore the menu</h2>
+            <div><h2>Our menu</h2><p className="currency-note">{CURRENCY_NOTE}</p></div>
           </div>
 
           <div className="menu-toolbar">
@@ -638,6 +619,35 @@ function App() {
           )}
         </section>
 
+        <section className="kitchens" id="kitchens">
+          <div className="kitchens-heading">
+            <div>
+              <h2>Our kitchens</h2>
+            </div>
+            <p>Select a kitchen to discover its menu.</p>
+          </div>
+          <div className="kitchen-list">
+            {kitchens.map((kitchen) => (
+              <button
+                key={kitchen.name}
+                className={`kitchen ${search === kitchen.name ? 'selected' : ''}`}
+                aria-pressed={search === kitchen.name}
+                onClick={() => chooseKitchen(kitchen)}
+              >
+                <span className="kitchen-photo"><FoodImage id={kitchen.image} width={200} alt="" loading="lazy" /></span>
+                <span className="kitchen-info">
+                  <strong>{kitchen.name}</strong>
+                  <small>{kitchen.cuisine} · {kitchen.time}</small>
+                  <span className="kitchen-meta">
+                    <span className="food-rating"><Icon name="star" size={13} filled />{kitchen.rating}</span>
+                    <span>{kitchen.dishes} {kitchen.dishes === 1 ? 'dish' : 'dishes'}</span>
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="promise-section" id="how-it-works">
           <div className="promise-inner">
             <div className="promise-heading">
@@ -665,7 +675,7 @@ function App() {
             <button onClick={() => setCartOpen(true)}>Cart</button>
           </nav>
         </div>
-        <small>© 2026 Crave Club · Free delivery on orders of {money(pricing.freeDeliveryAt)} or more</small>
+        <small>© 2026 Crave Club · {CURRENCY_NOTE}</small>
       </footer>
 
       {showBagBar && (
@@ -697,9 +707,10 @@ function App() {
             ) : checkout ? (
               <form className="checkout-form" onSubmit={placeOrder}>
                 <p className="checkout-intro">Enter your delivery information.</p>
-                <label>Your name<input name="name" autoComplete="name" defaultValue={user?.name || ''} placeholder="Alex Morgan" required /></label>
-                <label>Delivery address<input name="address" autoComplete="street-address" placeholder="123 Your Street, Apt 4" required /></label>
-                <label>Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="(555) 123-4567" required /></label>
+                <p className="currency-note">{CURRENCY_NOTE}</p>
+                <label>Your name<input name="name" autoComplete="name" defaultValue={user?.name || ''} placeholder="Your full name" required /></label>
+                <label>Delivery address<input name="address" autoComplete="street-address" placeholder="House number, street, city" required /></label>
+                <label>Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="077 123 4567" required /></label>
                 <label>Delivery note <span className="optional">(optional)</span><textarea name="note" rows="2" maxLength={300} placeholder="Gate code, leave at the door..." /></label>
                 {checkoutError && <p className="auth-message is-error" role="alert">{checkoutError}</p>}
                 <button className="primary-button checkout-submit" type="submit" disabled={placingOrder}>
@@ -744,7 +755,7 @@ function App() {
                   <button className="primary-button checkout-button" onClick={startCheckout}>
                     {token ? 'Continue to checkout' : 'Sign in to check out'} <Icon name="arrow" size={18} />
                   </button>
-                  <div className="secure-note"><Icon name="lock" size={14} /> Safe, simple, and straight to your door.</div>
+                  <p className="currency-note cart-currency-note">{CURRENCY_NOTE}</p>
                 </div>
               </>
             )}
@@ -778,6 +789,7 @@ function App() {
               <div><dt>Delivering to</dt><dd>{order.delivery.address}</dd></div>
               <div><dt>Order total</dt><dd>{money(order.total)}{order.coupon && ` (${order.coupon} applied)`}</dd></div>
             </dl>
+            <p className="currency-note order-currency-note">{CURRENCY_NOTE}</p>
             <button className="primary-button" onClick={() => setOrder(null)}>Continue browsing</button>
             <button className="text-button" onClick={() => { setOrder(null); openOrders(); }}>See your orders</button>
           </div>
@@ -793,6 +805,7 @@ function App() {
               </div>
               <button className="close-button" onClick={() => setOrdersView(null)} aria-label="Close orders"><Icon name="close" size={18} /></button>
             </div>
+            <p className="currency-note">{CURRENCY_NOTE}</p>
             {ordersView.status === 'loading' && <p className="orders-note">Loading your orders...</p>}
             {ordersView.status === 'error' && (
               <div className="empty-cart">

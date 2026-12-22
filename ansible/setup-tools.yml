@@ -3,7 +3,7 @@
 #
 #   bash infra/scripts/install-tools.sh      (installs Ansible, then runs this)
 #
-# Installs: Terraform, the Azure CLI and its containerapp extension.
+# Installs: Terraform and the Azure CLI.
 # Checks:   Docker (rootless), Docker Compose, Node.js, git, curl.
 - name: Set up CI/CD tools in the home folder (no sudo)
   hosts: local
@@ -89,17 +89,6 @@
         dest: "{{ bin_dir }}/az"
         state: link
         force: true
-
-    - name: Check for the Container Apps extension
-      ansible.builtin.command: "{{ bin_dir }}/az extension show --name containerapp"
-      register: containerapp_ext
-      changed_when: false
-      failed_when: false
-
-    - name: Add the Container Apps extension
-      ansible.builtin.command: "{{ bin_dir }}/az extension add --name containerapp --yes --only-show-errors"
-      when: containerapp_ext.rc != 0
-      changed_when: true
 
     # ------------------------------------------------------------ PATH
     - name: Put ~/.local/bin on the PATH in ~/.bashrc

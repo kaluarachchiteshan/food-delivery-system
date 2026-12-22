@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that both images exist on Docker Hub with the given tag and are public
-# (Azure pulls them without a login). Run by the CD pipeline before deploying.
+# (the VM pulls them without a login). Run by the CD pipeline before deploying.
 #
 # Needs: DOCKERHUB_USER, IMAGE_TAG
 set -euo pipefail

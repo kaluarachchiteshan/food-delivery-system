@@ -17,6 +17,12 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
+    // Jenkins on the lab PC cannot receive GitHub webhooks, so it checks for new
+    // commits every 5 minutes. Takes effect after the first build with this file.
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
     environment {
         // Jenkins credential with the Docker Hub username and an access token (Read & Write).
         DOCKERHUB_CREDENTIALS = 'dockerhub'
@@ -59,6 +65,7 @@ pipeline {
                         -not -path './node_modules/*' \
                         -print0 | xargs -0 -n1 node --check
                     """
+                    sh 'npm test'
                 }
             }
         }

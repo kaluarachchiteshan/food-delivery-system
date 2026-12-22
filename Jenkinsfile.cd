@@ -1,5 +1,5 @@
 // CD pipeline: deploys images that CI already pushed to Docker Hub to
-// Azure Container Apps, then checks that the site answers.
+// the Azure VM (docker compose), then checks that the site answers.
 // It builds nothing. CI (Jenkinsfile.ci) starts it after a push from main;
 // it can also be run by hand with "Build with Parameters" (e.g. to roll back).
 //
@@ -80,7 +80,7 @@ pipeline {
             echo "Deployed ${params.IMAGE_TAG}"
         }
         failure {
-            echo 'CD failed. Open the failed stage to see why; the previous version keeps running unless the Deploy stage finished.'
+            echo 'CD failed. Open the failed stage to see why; the previous version keeps running unless the Deploy stage finished. A failed deploy goes back to it by itself.'
         }
         always {
             deleteDir()

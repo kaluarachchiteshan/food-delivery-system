@@ -42,7 +42,7 @@ git merge develop
 CI runs in Jenkins, from `Jenkinsfile.ci`:
 
 - **Frontend CI**: `npm ci`, `npm run lint` and `npm run build`
-- **Backend CI**: `npm ci` and `node --check`
+- **Backend CI**: `npm ci`, `node --check` and `npm test`
 - **Docker Image Build**: `docker compose build`
 - **Push to Docker Hub** and **Trigger CD**: on `main` only, after the checks above pass
 

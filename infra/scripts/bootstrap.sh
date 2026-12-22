@@ -17,8 +17,7 @@ az account show --query "{subscription:name, user:user.name}" -o table \
 
 echo
 echo "Registering resource providers (first time can take a few minutes) ..."
-for ns in Microsoft.App Microsoft.OperationalInsights \
-          Microsoft.ManagedIdentity Microsoft.Storage; do
+for ns in Microsoft.Compute Microsoft.Network Microsoft.Storage; do
   az provider register --namespace "$ns" --wait --output none
   echo "  $ns: registered"
 done

@@ -95,8 +95,8 @@ There are two separate Jenkins pipelines:
 
 | Pipeline | File | Runs | What it does |
 | --- | --- | --- | --- |
-| CI | `Jenkinsfile.ci` | every build | Frontend lint and build, backend install and syntax check, `docker compose build`. On `main` only: pushes the images to Docker Hub, then starts CD |
-| CD | `Jenkinsfile.cd` | after CI on `main`, or by hand | Checks the images are on Docker Hub, deploys them to Azure Container Apps, smoke-tests the site |
+| CI | `Jenkinsfile.ci` | every build | Frontend lint and build, backend install, syntax check and tests, `docker compose build`. On `main` only: pushes the images to Docker Hub, then starts CD |
+| CD | `Jenkinsfile.cd` | after CI on `main`, or by hand | Checks the images are on Docker Hub, deploys them to an Azure VM, smoke-tests the site |
 
 Terraform in [`infra/`](infra/) creates the Azure infrastructure, and an Ansible
 playbook in [`ansible/`](ansible/) installs Terraform and the Azure CLI without sudo.

@@ -5,7 +5,7 @@ set -euo pipefail
 
 URL="${1:?usage: smoke-test.sh <site url>}"
 
-# Apps scale to zero when idle and the API waits for MongoDB: allow ~3 minutes.
+# The first deployment also waits for the HTTPS certificate: allow ~3 minutes.
 for i in $(seq 1 18); do
   if curl -fsS --max-time 20 "$URL/healthz" >/dev/null &&
      curl -fsS --max-time 20 "$URL/api/health"; then
@@ -18,5 +18,5 @@ for i in $(seq 1 18); do
 done
 
 echo "Site did not become healthy."
-echo "Backend logs: az containerapp logs show -n ca-fooddelivery-backend -g rg-fooddelivery"
+echo "Container logs: see Day-to-day in infra/README.md"
 exit 1

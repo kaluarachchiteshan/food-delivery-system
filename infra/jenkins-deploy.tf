@@ -20,7 +20,7 @@ resource "azuread_application_password" "jenkins" {
   display_name   = "jenkins"
 }
 
-# Update the container apps, only inside this resource group.
+# Run the deploy script on the VM (az vm run-command), only inside this resource group.
 resource "azurerm_role_assignment" "jenkins_rg_contributor" {
   scope                            = azurerm_resource_group.main.id
   role_definition_name             = "Contributor"

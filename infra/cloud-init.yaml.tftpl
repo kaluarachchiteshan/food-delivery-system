@@ -1,0 +1,25 @@
+#cloud-config
+# First boot of the VM: swap, Docker and the settings file of the site.
+swap:
+  filename: /swapfile
+  size: 2147483648
+
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+
+write_files:
+  # Read by docker compose. Holds secrets: root only.
+  - path: /opt/crave-club/.env
+    permissions: "0600"
+    encoding: b64
+    content: ${env_file}
+  # Keeps container logs from filling the disk.
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      {"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}
+
+runcmd:
+  - systemctl enable --now docker

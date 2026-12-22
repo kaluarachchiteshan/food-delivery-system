@@ -1,0 +1,43 @@
+# The site on the Azure VM. scripts/deploy.sh copies this file to
+# /opt/crave-club, next to the .env file that cloud-init wrote, and sets
+# REGISTRY and IMAGE_TAG. It runs images CI pushed; nothing is built here.
+name: crave-club
+
+services:
+  # The only service open to the internet. Gets and renews the HTTPS
+  # certificate by itself, and redirects http to https.
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_ADDRESS:?} --to frontend:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    image: ${REGISTRY:?}/food-delivery-frontend:${IMAGE_TAG:?}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  backend:
+    image: ${REGISTRY:?}/food-delivery-backend:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      MONGO_URI: ${MONGO_URI:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  caddy_data:

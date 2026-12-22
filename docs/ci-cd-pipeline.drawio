@@ -8,7 +8,7 @@
         <mxCell id="github" value="&lt;b&gt;GitHub&lt;/b&gt;&lt;br&gt;branch main" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
           <mxGeometry x="80" y="30" width="200" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="azure" value="&lt;b&gt;Azure Container Apps&lt;/b&gt;&lt;br&gt;frontend + backend" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+        <mxCell id="azure" value="&lt;b&gt;Azure VM (Docker Compose)&lt;/b&gt;&lt;br&gt;frontend + backend" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="400" y="30" width="200" height="50" as="geometry"/>
         </mxCell>
 
@@ -40,7 +40,7 @@
         <mxCell id="cd1" value="Check images on Docker Hub" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">
           <mxGeometry x="420" y="166" width="240" height="36" as="geometry"/>
         </mxCell>
-        <mxCell id="cd2" value="Deploy to Azure (az containerapp update)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">
+        <mxCell id="cd2" value="Deploy to Azure (az vm run-command)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">
           <mxGeometry x="420" y="212" width="240" height="36" as="geometry"/>
         </mxCell>
         <mxCell id="cd3" value="Smoke test: /healthz, /api/health" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="1">

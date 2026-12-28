@@ -1,49 +1,33 @@
 import { useState } from 'react';
 import { api } from '../api';
+import Icon from './Icon';
 
-export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChange }) {
-  const [isLogin, setIsLogin] = useState(initialMode === 'login');
+export default function Auth({ mode, onModeChange, onLoginSuccess }) {
+  const isLogin = mode === 'login';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
-  const [isError, setIsError] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const switchMode = () => {
-    const next = !isLogin;
-    setIsLogin(next);
-    onModeChange?.(next ? 'login' : 'register');
-    setMessage('');
+    onModeChange(isLogin ? 'register' : 'login');
+    setError('');
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setMessage('');
+    setError('');
     setIsSubmitting(true);
-
-    const endpoint = isLogin ? '/api/auth/login' : '/api/auth/register';
-    const payload = isLogin ? { email, password } : { name, email, password };
-
     try {
-      const data = await api(endpoint, { method: 'POST', body: payload });
-
-      if (isLogin) {
-        if (!data.token || !data.user) {
-          throw new Error('The server returned an incomplete sign-in response.');
-        }
-        onLoginSuccess?.(data.token, data.user);
-      } else {
-        setIsError(false);
-        setMessage('You’re on the list! Sign in to get started.');
-        setIsLogin(true);
-        onModeChange?.('login');
-        setPassword('');
-      }
-    } catch (error) {
-      setIsError(true);
-      setMessage(error.message);
-    } finally {
+      // Both answer with { token, user }: a new account is signed in right away.
+      const data = isLogin
+        ? await api('/api/auth/login', { method: 'POST', body: { email, password } })
+        : await api('/api/auth/register', { method: 'POST', body: { name, email, password } });
+      onLoginSuccess(data.token, data.user, !isLogin);
+    } catch (failure) {
+      setError(failure.message);
       setIsSubmitting(false);
     }
   };
@@ -51,7 +35,7 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
   return (
     <div className="auth-content">
       <h2>{isLogin ? 'Welcome back.' : 'Create an account'}</h2>
-      <p className="auth-subtitle">{isLogin ? 'Sign in to order and view your order history.' : 'Join Crave Club to place and manage your orders.'}</p>
+      <p className="auth-subtitle">{isLogin ? 'Sign in to order and follow your orders.' : 'Join Crave Club to place and follow your orders.'}</p>
       <form onSubmit={handleSubmit} className="auth-form">
         {!isLogin && (
           <label>
@@ -59,7 +43,8 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
             <input
               type="text"
               autoComplete="name"
-              placeholder="Alex Morgan"
+              placeholder="Your full name"
+              maxLength={80}
               value={name}
               onChange={(event) => setName(event.target.value)}
               required
@@ -72,24 +57,29 @@ export default function Auth({ initialMode = 'login', onLoginSuccess, onModeChan
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
+            maxLength={254}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required
           />
         </label>
-        <label>
-          Password
+        <div className="password-field">
+          <label htmlFor="auth-password">Password</label>
           <input
-            type="password"
+            id="auth-password"
+            type={showPassword ? 'text' : 'password'}
             autoComplete={isLogin ? 'current-password' : 'new-password'}
-            placeholder={isLogin ? 'Your password' : 'Create a password'}
-            minLength={6}
+            placeholder={isLogin ? 'Your password' : 'At least 6 characters'}
+            minLength={isLogin ? undefined : 6}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
           />
-        </label>
-        {message && <p className={`auth-message ${isError ? 'is-error' : 'is-success'}`} role="status">{message}</p>}
+          <button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-pressed={showPassword} aria-label="Show password">
+            <Icon name="eye" size={20} />
+          </button>
+        </div>
+        {error && <p className="auth-message is-error" role="alert">{error}</p>}
         <button className="primary-button auth-submit" type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'One moment...' : isLogin ? 'Sign in to Crave Club' : 'Create my account'}
         </button>

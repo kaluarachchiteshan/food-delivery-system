@@ -1,12 +1,16 @@
-// Order pricing. The server is the source of truth: the frontend shows an
-// estimate with the same numbers (sent by GET /api/menu), and the order total
-// is always recalculated here from database prices.
+// Order pricing, in Sri Lankan rupees. The server is the source of truth: the
+// frontend shows an estimate with the same numbers (sent by GET /api/menu), and
+// the order total is always recalculated here from database prices.
 const PRICING = {
-  currency: 'USD',
-  freeDeliveryAt: 35,
-  deliveryFee: 2.99,
+  currency: 'LKR',
+  freeDeliveryAt: 10500,
+  deliveryFee: 897,
   taxRate: 0.08,
 }
+
+// Orders placed before prices moved to rupees were stored in US dollars, without
+// a currency. They were always shown to customers at this rate.
+const LEGACY_LKR_PER_USD = 300
 
 // Promo codes and their discount on the subtotal.
 const COUPONS = {
@@ -17,7 +21,7 @@ const roundCents = (value) => Math.round(value * 100) / 100
 
 const findCoupon = (code) => {
   const normalized = String(code ?? '').trim().toUpperCase()
-  return normalized && COUPONS[normalized] !== undefined
+  return Object.hasOwn(COUPONS, normalized)
     ? { code: normalized, percentOff: COUPONS[normalized] * 100 }
     : null
 }
@@ -32,4 +36,9 @@ const calculateTotals = (lines, coupon) => {
   return { subtotal, deliveryFee, tax, discount, total }
 }
 
-module.exports = { PRICING, findCoupon, calculateTotals, roundCents }
+// Converts an amount from a stored order to rupees.
+const toRupees = (amount, currency) => (
+  currency === PRICING.currency ? amount : roundCents(amount * LEGACY_LKR_PER_USD)
+)
+
+module.exports = { PRICING, findCoupon, calculateTotals, toRupees, roundCents }

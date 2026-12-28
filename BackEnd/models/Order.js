@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { ORDER_STATUSES } = require('../lib/orderStatus');
+const { PRICING, toRupees } = require('../lib/pricing');
 
 // Item name and price are copied into the order, so later menu changes
 // never alter what a customer was charged.
@@ -10,10 +12,19 @@ const orderItemSchema = new mongoose.Schema({
   quantity: { type: Number, required: true, min: 1 },
 }, { _id: false });
 
+const statusChangeSchema = new mongoose.Schema({
+  status: { type: String, enum: ORDER_STATUSES, required: true },
+  at: { type: Date, required: true },
+}, { _id: false });
+
 const orderSchema = new mongoose.Schema({
   orderNumber: { type: String, required: true, unique: true },
-  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // Sent by the browser; the same id twice is a retry of the same checkout.
+  requestId: String,
   items: { type: [orderItemSchema], required: true },
+  // Orders without a currency are from before prices moved to rupees (see lib/pricing.js).
+  currency: String,
   coupon: String,
   subtotal: { type: Number, required: true },
   deliveryFee: { type: Number, required: true },
@@ -26,26 +37,35 @@ const orderSchema = new mongoose.Schema({
     phone: { type: String, required: true },
     note: String,
   },
-  status: {
-    type: String,
-    enum: ['placed', 'preparing', 'on_the_way', 'delivered', 'cancelled'],
-    default: 'placed',
-  },
+  status: { type: String, enum: ORDER_STATUSES, default: 'placed' },
+  statusHistory: [statusChangeSchema],
   eta: String,
 }, { timestamps: true });
 
+// A customer's order list, and the staff list of open orders.
+orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ status: 1, createdAt: 1 });
+orderSchema.index(
+  { user: 1, requestId: 1 },
+  { unique: true, partialFilterExpression: { requestId: { $type: 'string' } } },
+);
+
 orderSchema.methods.toPublic = function toPublic() {
+  const amount = (value) => toRupees(value, this.currency);
   return {
     id: this.id,
     orderNumber: this.orderNumber,
-    items: this.items.map(({ dish, name, restaurant, price, quantity }) => ({ dish, name, restaurant, price, quantity })),
+    items: this.items.map(({ dish, name, restaurant, price, quantity }) => ({
+      dish, name, restaurant, price: amount(price), quantity,
+    })),
     itemCount: this.items.reduce((count, item) => count + item.quantity, 0),
+    currency: PRICING.currency,
     coupon: this.coupon,
-    subtotal: this.subtotal,
-    deliveryFee: this.deliveryFee,
-    tax: this.tax,
-    discount: this.discount,
-    total: this.total,
+    subtotal: amount(this.subtotal),
+    deliveryFee: amount(this.deliveryFee),
+    tax: amount(this.tax),
+    discount: amount(this.discount),
+    total: amount(this.total),
     delivery: {
       name: this.delivery.name,
       address: this.delivery.address,
@@ -53,6 +73,7 @@ orderSchema.methods.toPublic = function toPublic() {
       note: this.delivery.note,
     },
     status: this.status,
+    statusHistory: this.statusHistory.map(({ status, at }) => ({ status, at })),
     eta: this.eta,
     createdAt: this.createdAt,
   };

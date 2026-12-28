@@ -1,103 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Auth from './components/Auth';
 import { api } from './api';
+import Auth from './components/Auth';
+import CartDrawer from './components/CartDrawer';
+import Dialog from './components/Dialog';
+import FoodImage from './components/FoodImage';
+import Icon from './components/Icon';
+import OrdersDrawer from './components/OrdersDrawer';
+import Quantity from './components/Quantity';
+import StaffDrawer from './components/StaffDrawer';
+import { changeLine, estimateTotals, readCart, saveCart } from './lib/cart';
+import { PAYMENT_NOTE, money, plural } from './lib/format';
+import { forget, readStored, readText, store, storeText } from './lib/storage';
 import './App.css';
 
 const ALL = 'All dishes';
 const SAVED = 'Saved';
 // Used until GET /api/menu answers; the server's values replace these.
-const DEFAULT_PRICING = { freeDeliveryAt: 35, deliveryFee: 2.99, taxRate: 0.08 };
-const STATUS_LABELS = {
-  placed: 'Order placed',
-  preparing: 'Being prepared',
-  on_the_way: 'On the way',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
+const DEFAULT_PRICING = { freeDeliveryAt: 10500, deliveryFee: 897, taxRate: 0.08 };
+// Preferred order; a category that is new on the menu is added after these.
+const CATEGORY_ORDER = ['Pizza', 'Burgers', 'Pasta', 'Comfort food', 'Healthy', 'Breakfast'];
+
+const minutes = (food) => Number.parseInt(food.time, 10) || Infinity;
+const SORTS = {
+  recommended: { label: 'Recommended', compare: (a, b) => Number(b.category === 'Pizza') - Number(a.category === 'Pizza') },
+  rating: { label: 'Top rated', compare: (a, b) => b.rating - a.rating },
+  fastest: { label: 'Fastest', compare: (a, b) => minutes(a) - minutes(b) },
+  cheapest: { label: 'Price: low to high', compare: (a, b) => a.price - b.price },
+  priciest: { label: 'Price: high to low', compare: (a, b) => b.price - a.price },
 };
-
-const CATEGORIES = [ALL, 'Pizza', 'Burgers', 'Pasta', 'Comfort food', 'Healthy', 'Breakfast'].map((name) => ({ name }));
-
-const ICONS = {
-  arrow: <path d="M7 17 17 7M8 7h9v9" />,
-  bag: <path d="M6 8h12l1 12H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2" />,
-  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
-  close: <path d="M6 6l12 12M18 6 6 18" />,
-  heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.500 15.400 12 20 12 20Z" />,
-  lock: <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" />,
-  moon: <path d="M20 14.5A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500Z" />,
-  sun: <path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-14v2m0 16v2M4.900 4.900l1.400 1.400m11.400 11.400 1.400 1.400M2 12h2m16 0h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400" />,
-  pin: <path d="M12 21s7-6.100 7-11.500a7 7 0 1 0-14 0C5 14.900 12 21 12 21Zm0-9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z" />,
-  scooter: <path d="M6 18a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Zm12 0a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM8.500 15.500H15c0-4 1-6 3-7l-1-3h-2.500M3 11h6l1.500 4.500" />,
-  search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm9 2-4-4" />,
-  star: <path d="m12 4 2.400 5.100 5.600.700-4.100 3.800 1.100 5.500L12 16.400l-5 2.700 1.100-5.500L4 9.800l5.600-.700L12 4Z" />,
-};
-
-function Icon({ name, size = 20, filled = false }) {
-  return (
-    <svg
-      className="icon"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill={filled ? 'currentColor' : 'none'}
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {ICONS[name]}
-    </svg>
-  );
-}
-
-// Presentation-only conversion: the existing API and its calculations use USD.
-// A fixed demonstration rate keeps all menu, cart and server order totals consistent.
-// This is not a live FX rate or a change to the stored currency.
-const LKR_PER_USD = 300;
-const lkrFormatter = new Intl.NumberFormat('en-LK', {
-  style: 'currency', currency: 'LKR', currencyDisplay: 'code',
-  minimumFractionDigits: 2, maximumFractionDigits: 2,
-});
-const money = (value) => lkrFormatter.format(value * LKR_PER_USD);
-const CURRENCY_NOTE = 'LKR display at a fixed demo rate of LKR 300 per USD. No payment is collected.';
-// Local illustrative photographs for the existing menu keep the demo usable
-// even when external image CDNs are unavailable. New menu image IDs still use
-// the existing Unsplash URL convention, without changing the API or database.
-const LOCAL_IMAGES = {
-  'photo-1574071318508-1cdbab80d002': 'hero-pizza.webp',
-  'crave-evening-table': 'evening-pizza-table.webp',
-  'photo-1568901346375-23c9450c58cd': 'double-smash.webp',
-  'photo-1579751626657-72bc17010498': 'wood-fired-classic.webp',
-  'photo-1512621776951-a57141f2eefd': 'rainbow-chickpea-bowl.webp',
-  'photo-1621996346565-e3dbc646d9a9': 'slow-cooked-beef-penne.webp',
-  'photo-1606755962773-d324e0a13086': 'loaded-chicken-brioche.webp',
-  'photo-1513104890138-7c749659a591': 'rosemary-four-cheese.webp',
-  'photo-1562967914-608f82629710': 'golden-chicken-tenders.webp',
-  'photo-1528207776546-365bb710ee93': 'blueberry-banana-pancakes.webp',
-  'photo-1565299624946-b28f40a0ae38': 'restaurant-table.webp',
-};
-
-const imageUrl = (id, width = 700) =>
-  LOCAL_IMAGES[id]
-    ? `${import.meta.env.BASE_URL}images/${LOCAL_IMAGES[id]}`
-    : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=80`;
-
-// Keeps the layout intact when the image CDN is unreachable (offline demos, locked-down networks).
-function FoodImage({ id, width, alt, ...props }) {
-  const [status, setStatus] = useState('loading');
-  if (status === 'failed') return <div className="image-fallback" role="img" aria-label={alt}>🍽️</div>;
-  return (
-    <img
-      src={imageUrl(id, width)}
-      alt={alt}
-      className={`fade-img ${status === 'loaded' ? 'is-loaded' : ''}`}
-      onLoad={() => setStatus('loaded')}
-      onError={() => setStatus('failed')}
-      {...props}
-    />
-  );
-}
 
 // One entry per restaurant, built from the menu so the two never disagree.
 const buildKitchens = (dishes) => Object.values(dishes.reduce((kitchens, food) => {
@@ -116,6 +46,13 @@ const buildKitchens = (dishes) => Object.values(dishes.reduce((kitchens, food) =
 
 const prefersDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 
+const readFavorites = () => {
+  const saved = readStored('crave-favorites', []);
+  return Array.isArray(saved) ? saved : [];
+};
+
+const scrollToMenu = () => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
+
 function Brand({ className = '' }) {
   return (
     <a className={`brand ${className}`} href="#top" aria-label="Crave Club home">
@@ -125,62 +62,29 @@ function Brand({ className = '' }) {
   );
 }
 
-function Quantity({ item, onChange }) {
-  return (
-    <div className="quantity-control">
-      <button onClick={() => onChange(item.id, -1)} aria-label={`Remove one ${item.name}`}>−</button>
-      <span aria-live="polite">{item.quantity}</span>
-      <button onClick={() => onChange(item.id, 1)} aria-label={`Add one ${item.name}`}>+</button>
-    </div>
-  );
-}
-
-function readStored(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 function App() {
   const searchInputRef = useRef(null);
+  const userMenuRef = useRef(null);
   const toastTimer = useRef(null);
   const [user, setUser] = useState(() => readStored('user', null));
-  const [cart, setCart] = useState(() => {
-    const savedCart = readStored('crave-cart', []);
-    return Array.isArray(savedCart) ? savedCart : [];
-  });
-  const [favorites, setFavorites] = useState(() => {
-    const savedFavorites = readStored('crave-favorites', []);
-    return Array.isArray(savedFavorites) ? savedFavorites : [];
-  });
-  const [token, setToken] = useState(() => {
-    try { return localStorage.getItem('token'); } catch { return null; }
-  });
+  const [token, setToken] = useState(() => readText('token'));
+  const [cart, setCart] = useState(readCart);
+  const [favorites, setFavorites] = useState(readFavorites);
   const [menu, setMenu] = useState({ status: 'loading', dishes: [], pricing: DEFAULT_PRICING, error: '' });
-  const [checkoutError, setCheckoutError] = useState('');
-  const [placingOrder, setPlacingOrder] = useState(false);
-  const [resumeCheckout, setResumeCheckout] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [ordersView, setOrdersView] = useState(null);
   const [activeCategory, setActiveCategory] = useState(ALL);
   const [search, setSearch] = useState('');
-  const [cartOpen, setCartOpen] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
+  const [sort, setSort] = useState('recommended');
+  const [coupon, setCoupon] = useState(null);
+  // One layer at a time: null, 'cart', 'checkout', 'auth', 'confirmed', 'orders' or 'staff'.
+  const [layer, setLayer] = useState(null);
   const [authMode, setAuthMode] = useState('login');
-  const [toast, setToast] = useState('');
-  const [coupon, setCoupon] = useState('');
-  const [couponApplied, setCouponApplied] = useState(null);
-  const [checkout, setCheckout] = useState(false);
+  const [resumeCheckout, setResumeCheckout] = useState(false);
   const [order, setOrder] = useState(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [toast, setToast] = useState(null);
   const [theme, setTheme] = useState(() => {
-    try {
-      const saved = localStorage.getItem('crave-theme');
-      return saved === 'dark' || saved === 'light' ? saved : null;
-    } catch {
-      return null;
-    }
+    const saved = readText('crave-theme');
+    return saved === 'dark' || saved === 'light' ? saved : null;
   });
   const isDark = theme ? theme === 'dark' : prefersDark();
 
@@ -193,240 +97,188 @@ function App() {
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark';
     setTheme(next);
-    try { localStorage.setItem('crave-theme', next); } catch { /* storage unavailable */ }
+    storeText('crave-theme', next);
   };
 
-  const closeCart = () => {
-    setCartOpen(false);
-    setCheckout(false);
-  };
+  const notify = useCallback((message, tone = 'success') => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ message, tone });
+    toastTimer.current = window.setTimeout(() => setToast(null), tone === 'error' ? 4500 : 2600);
+  }, []);
+
+  const closeLayer = useCallback(() => {
+    setLayer(null);
+    setResumeCheckout(false);
+  }, []);
 
   useEffect(() => {
     const handleKeys = (event) => {
+      if (event.key === 'Escape') setUserMenuOpen(false);
+      if (layer) return;
       const isSearchShortcut = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k';
-      const isSlashShortcut = event.key === '/' && !event.target.matches('input, textarea, [contenteditable="true"]');
-      if (isSearchShortcut || isSlashShortcut) {
+      const isTyping = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
+      if (isSearchShortcut || (event.key === '/' && !isTyping)) {
         event.preventDefault();
         searchInputRef.current?.focus();
-      }
-      if (event.key === 'Escape') {
-        setCartOpen(false);
-        setCheckout(false);
-        setAuthOpen(false);
-        setOrder(null);
-        setOrdersView(null);
-        setUserMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeys);
     return () => window.removeEventListener('keydown', handleKeys);
-  }, []);
+  }, [layer]);
 
-  const overlayOpen = cartOpen || authOpen || Boolean(order) || Boolean(ordersView);
   useEffect(() => {
-    document.body.style.overflow = overlayOpen ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
-  }, [overlayOpen]);
+    if (!userMenuOpen) return undefined;
+    const closeOutside = (event) => { if (!userMenuRef.current?.contains(event.target)) setUserMenuOpen(false); };
+    document.addEventListener('mousedown', closeOutside);
+    return () => document.removeEventListener('mousedown', closeOutside);
+  }, [userMenuOpen]);
 
-  const updateCart = useCallback((nextCart) => {
-    setCart(nextCart);
-    try { localStorage.setItem('crave-cart', JSON.stringify(nextCart)); } catch { /* storage unavailable */ }
+  const updateCart = useCallback((next) => {
+    setCart(next);
+    saveCart(next);
   }, []);
 
   const loadMenu = useCallback(async () => {
-    setMenu((current) => ({ ...current, status: 'loading', error: '' }));
+    setMenu((current) => ({ ...current, status: current.dishes.length ? current.status : 'loading', error: '' }));
     try {
       const data = await api('/api/menu');
       setMenu({ status: 'ready', dishes: data.dishes, pricing: { ...DEFAULT_PRICING, ...data.pricing }, error: '' });
+      // Take dishes that left the menu out of the cart, and say so.
+      const ids = new Set(data.dishes.map((dish) => dish.id));
+      const saved = readCart();
+      const kept = saved.filter((line) => ids.has(line.id));
+      if (kept.length < saved.length) {
+        updateCart(kept);
+        notify(`${plural(saved.length - kept.length, 'dish', 'dishes')} in your cart sold out and ${saved.length - kept.length === 1 ? 'was' : 'were'} removed`, 'error');
+      }
     } catch (error) {
-      setMenu((current) => ({ ...current, status: 'error', error: error.message }));
+      setMenu((current) => (current.dishes.length ? current : { ...current, status: 'error', error: error.message }));
     }
-  }, []);
+  }, [notify, updateCart]);
 
   useEffect(() => { loadMenu(); }, [loadMenu]);
 
-  // Once the menu arrives, refresh saved bag items with current names and
-  // prices, and drop dishes or favorites that are no longer on the menu.
-  useEffect(() => {
-    if (menu.status !== 'ready') return;
-    const byId = new Map(menu.dishes.map((dish) => [dish.id, dish]));
-    setCart((current) => {
-      const next = current
-        .filter((item) => byId.has(item.id))
-        .map((item) => ({ ...byId.get(item.id), quantity: item.quantity }));
-      try { localStorage.setItem('crave-cart', JSON.stringify(next)); } catch { /* storage unavailable */ }
-      return next;
-    });
-    setFavorites((current) => current.filter((id) => byId.has(id)));
-  }, [menu.status, menu.dishes]);
-
-  const notify = useCallback((message) => {
-    window.clearTimeout(toastTimer.current);
-    setToast(message);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2600);
-  }, []);
-
-  const signOut = useCallback((message) => {
-    try {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-    } catch { /* storage unavailable */ }
+  const signOut = useCallback((message, tone) => {
+    forget('token', 'user');
     setToken(null);
     setUser(null);
     setUserMenuOpen(false);
-    setOrdersView(null);
-    if (message) notify(message);
+    setLayer(null);
+    if (message) notify(message, tone);
   }, [notify]);
+
+  const sessionEnded = useCallback((message) => signOut(message, 'error'), [signOut]);
+
+  const rememberUser = useCallback((nextUser) => {
+    setUser(nextUser);
+    // The address and phone number stay out of the browser's storage.
+    store('user', { id: nextUser.id, name: nextUser.name, email: nextUser.email, role: nextUser.role });
+  }, []);
 
   // A saved token may have expired while the page was closed.
   useEffect(() => {
-    if (!token) return;
+    if (!token) return undefined;
+    let current = true;
     api('/api/auth/me', { token })
-      .then((data) => setUser(data.user))
-      .catch((error) => { if (error.status === 401) signOut('Your session expired. Please sign in again.'); });
-  }, [token, signOut]);
+      .then((data) => { if (current) rememberUser(data.user); })
+      .catch((error) => { if (current && error.status === 401) sessionEnded('Your session expired. Please sign in again.'); });
+    return () => { current = false; };
+  }, [token, rememberUser, sessionEnded]);
 
-  const dishes = menu.dishes;
-  const pricing = menu.pricing;
+  const { dishes, pricing } = menu;
   const kitchens = useMemo(() => buildKitchens(dishes), [dishes]);
+  const cartItems = useMemo(() => {
+    const byId = new Map(dishes.map((dish) => [dish.id, dish]));
+    return cart.filter((line) => byId.has(line.id)).map((line) => ({ ...byId.get(line.id), quantity: line.quantity }));
+  }, [cart, dishes]);
+  const totals = estimateTotals(cartItems, pricing, coupon);
+  const itemCount = cart.reduce((count, line) => count + line.quantity, 0);
+  const savedCount = dishes.filter((dish) => favorites.includes(dish.id)).length;
 
-  const filteredFood = useMemo(() => dishes.filter((item) => {
-    const matchesCategory = activeCategory === ALL
-      || (activeCategory === SAVED ? favorites.includes(item.id) : item.category === activeCategory);
-    const query = search.trim().toLowerCase();
-    const matchesSearch = !query || `${item.name} ${item.restaurant} ${item.category} ${item.description}`.toLowerCase().includes(query);
-    return matchesCategory && matchesSearch;
-  }).sort((a, b) => Number(b.category === 'Pizza') - Number(a.category === 'Pizza')), [dishes, activeCategory, search, favorites]);
+  const chips = useMemo(() => {
+    const onMenu = new Set(dishes.map((dish) => dish.category));
+    const known = CATEGORY_ORDER.filter((name) => !dishes.length || onMenu.has(name));
+    return [ALL, ...known, ...[...onMenu].filter((name) => !CATEGORY_ORDER.includes(name)), SAVED];
+  }, [dishes]);
 
-  // An estimate with the server's numbers; the server recalculates when the order is placed.
-  const roundCents = (value) => Math.round(value * 100) / 100;
-  const subtotal = roundCents(cart.reduce((sum, item) => sum + item.price * item.quantity, 0));
-  const delivery = subtotal === 0 || subtotal >= pricing.freeDeliveryAt ? 0 : pricing.deliveryFee;
-  const tax = roundCents(subtotal * pricing.taxRate);
-  const discount = couponApplied ? roundCents(subtotal * (couponApplied.percentOff / 100)) : 0;
-  const total = roundCents(subtotal + delivery + tax - discount);
-  const itemCount = cart.reduce((count, item) => count + item.quantity, 0);
+  const filteredFood = useMemo(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return dishes.filter((item) => {
+      const matchesCategory = activeCategory === ALL
+        || (activeCategory === SAVED ? favorites.includes(item.id) : item.category === activeCategory);
+      const searchable = `${item.name} ${item.restaurant} ${item.category} ${item.tag} ${item.description}`.toLowerCase();
+      return matchesCategory && words.every((word) => searchable.includes(word));
+    }).sort(SORTS[sort].compare);
+  }, [dishes, activeCategory, search, favorites, sort]);
+
+  const changeQuantity = (id, amount) => updateCart(changeLine(cart, id, amount));
 
   const addToCart = (food) => {
-    updateCart([...cart, { ...food, quantity: 1 }]);
+    changeQuantity(food.id, 1);
     notify(`${food.name} added to your cart`);
   };
 
   const toggleFavorite = (food) => {
     const isFavorite = favorites.includes(food.id);
-    const nextFavorites = isFavorite
-      ? favorites.filter((id) => id !== food.id)
-      : [...favorites, food.id];
-    setFavorites(nextFavorites);
-    localStorage.setItem('crave-favorites', JSON.stringify(nextFavorites));
+    const next = isFavorite ? favorites.filter((id) => id !== food.id) : [...favorites, food.id];
+    setFavorites(next);
+    store('crave-favorites', next);
     notify(isFavorite ? `${food.name} removed from your favorites` : `${food.name} saved to your favorites`);
-  };
-
-  const changeQuantity = (id, amount) => {
-    updateCart(cart
-      .map((item) => item.id === id ? { ...item, quantity: item.quantity + amount } : item)
-      .filter((item) => item.quantity > 0));
-  };
-
-  const handleLogin = (newToken, loggedInUser) => {
-    try {
-      localStorage.setItem('token', newToken);
-      localStorage.setItem('user', JSON.stringify(loggedInUser));
-    } catch { /* storage unavailable */ }
-    setToken(newToken);
-    setUser(loggedInUser);
-    setAuthOpen(false);
-    notify(`Welcome${loggedInUser?.name ? `, ${loggedInUser.name.split(' ')[0]}` : ' back'}!`);
-    // Signing in from checkout returns the customer to their bag.
-    if (resumeCheckout) {
-      setResumeCheckout(false);
-      setCartOpen(true);
-      setCheckout(true);
-    }
   };
 
   const openSignIn = (mode = 'login') => {
     setAuthMode(mode);
-    setAuthOpen(true);
+    setLayer('auth');
   };
 
-  const applyCoupon = async (enteredCode = coupon) => {
-    const code = enteredCode.trim();
-    if (!code) return;
+  const handleLogin = (newToken, loggedInUser, isNew) => {
+    storeText('token', newToken);
+    setToken(newToken);
+    rememberUser(loggedInUser);
+    // Signing in from checkout returns the customer to it.
+    setLayer(resumeCheckout && cart.length ? 'checkout' : null);
+    setResumeCheckout(false);
+    notify(`${isNew ? 'Welcome' : 'Welcome back'}, ${loggedInUser.name.split(' ')[0]}!`);
+  };
+
+  const signInToCheckout = () => {
+    setResumeCheckout(true);
+    openSignIn('login');
+  };
+
+  const applyOffer = async () => {
     try {
-      const found = await api(`/api/coupons/${encodeURIComponent(code)}`);
-      setCouponApplied(found);
-      notify(`${found.percentOff}% off — nice one!`);
+      const found = await api('/api/coupons/CRAVE10');
+      setCoupon(found);
+      notify(`${found.code} applied: ${found.percentOff}% off`);
     } catch (error) {
-      setCouponApplied(null);
-      notify(error.status === 404 ? 'Try code CRAVE10 for 10% off' : error.message);
+      notify(error.message, 'error');
     }
   };
 
-  const startCheckout = () => {
-    setCheckoutError('');
-    if (!token) {
-      setResumeCheckout(true);
-      closeCart();
-      openSignIn('login');
-      notify('Sign in to place your order');
+  const handleOrdered = (placed) => {
+    setOrder(placed);
+    setLayer('confirmed');
+    updateCart([]);
+    setCoupon(null);
+    setUser((current) => current && { ...current, lastDelivery: { address: placed.delivery.address, phone: placed.delivery.phone } });
+  };
+
+  const reorder = (past) => {
+    const available = past.items.filter((item) => dishes.some((dish) => dish.id === item.dish));
+    if (!available.length) {
+      notify('These dishes are not on the menu right now', 'error');
       return;
     }
-    setCheckout(true);
+    updateCart(available.reduce((lines, item) => changeLine(lines, item.dish, item.quantity), cart));
+    setLayer('cart');
+    if (available.length < past.items.length) notify('Some dishes are not on the menu right now', 'error');
+    else notify('Added to your cart');
   };
 
-  const placeOrder = async (event) => {
-    event.preventDefault();
-    if (!cart.length || placingOrder) return;
-    const form = new FormData(event.currentTarget);
-    setPlacingOrder(true);
-    setCheckoutError('');
-    try {
-      const data = await api('/api/orders', {
-        method: 'POST',
-        token,
-        body: {
-          items: cart.map((item) => ({ dishId: item.id, quantity: item.quantity })),
-          coupon: couponApplied?.code,
-          delivery: {
-            name: form.get('name'),
-            address: form.get('address'),
-            phone: form.get('phone'),
-            note: form.get('note'),
-          },
-        },
-      });
-      setOrder(data.order);
-      updateCart([]);
-      closeCart();
-      setCouponApplied(null);
-      setCoupon('');
-    } catch (error) {
-      if (error.status === 401) {
-        signOut();
-        setResumeCheckout(true);
-        closeCart();
-        openSignIn('login');
-        notify(error.message);
-      } else {
-        setCheckoutError(error.message);
-        if (/no longer available/.test(error.message)) loadMenu();
-      }
-    } finally {
-      setPlacingOrder(false);
-    }
-  };
-
-  const openOrders = async () => {
+  const openFromUserMenu = (next) => {
     setUserMenuOpen(false);
-    setOrdersView({ status: 'loading', orders: [], error: '' });
-    try {
-      const data = await api('/api/orders', { token });
-      setOrdersView({ status: 'ready', orders: data.orders, error: '' });
-    } catch (error) {
-      if (error.status === 401) signOut(error.message);
-      else setOrdersView({ status: 'error', orders: [], error: error.message });
-    }
+    setLayer(next);
   };
 
   const resetFilters = () => {
@@ -434,7 +286,10 @@ function App() {
     setActiveCategory(ALL);
   };
 
-  const scrollToMenu = () => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
+  const browseMenu = () => {
+    closeLayer();
+    scrollToMenu();
+  };
 
   const chooseKitchen = (kitchen) => {
     const isActive = search === kitchen.name;
@@ -443,8 +298,7 @@ function App() {
     if (!isActive) scrollToMenu();
   };
 
-  const chips = [...CATEGORIES, { name: SAVED, count: favorites.length }];
-  const showBagBar = itemCount > 0 && !overlayOpen;
+  const showBagBar = itemCount > 0 && !layer;
 
   return (
     <div className={`app-shell ${showBagBar ? 'has-bag-bar' : ''}`}>
@@ -466,28 +320,29 @@ function App() {
               <Icon name={isDark ? 'sun' : 'moon'} size={19} />
             </button>
             {user ? (
-              <div className="user-menu">
+              <div className="user-menu" ref={userMenuRef}>
                 <button
                   className="user-button"
                   onClick={() => setUserMenuOpen((open) => !open)}
-                  aria-haspopup="menu"
+                  aria-label={`Account: ${user.name}`}
                   aria-expanded={userMenuOpen}
                 >
                   <span className="avatar">{user.name?.charAt(0)?.toUpperCase() || 'U'}</span>
                   <span className="user-name">{user.name?.split(' ')[0] || 'Account'}</span>
                 </button>
                 {userMenuOpen && (
-                  <div className="user-dropdown" role="menu">
+                  <div className="user-dropdown">
                     <p><strong>{user.name}</strong><small>{user.email}</small></p>
-                    <button role="menuitem" onClick={openOrders}>Your orders</button>
-                    <button role="menuitem" onClick={() => signOut('You have been signed out')}>Sign out</button>
+                    <button onClick={() => openFromUserMenu('orders')}>Your orders</button>
+                    {user.role === 'staff' && <button onClick={() => openFromUserMenu('staff')}>Kitchen desk</button>}
+                    <button onClick={() => signOut('You have been signed out')}>Sign out</button>
                   </div>
                 )}
               </div>
             ) : (
               <button className="login-button" onClick={() => openSignIn('login')}>Log in</button>
             )}
-            <button className="bag-button" onClick={() => setCartOpen(true)} aria-label={`Open cart, ${itemCount} items`}>
+            <button className="bag-button" onClick={() => setLayer('cart')} aria-label={`Open cart, ${plural(itemCount, 'item')}`}>
               <Icon name="bag" size={18} />
               <span className="bag-label">Cart</span>
               <span className="bag-count">{itemCount}</span>
@@ -514,19 +369,20 @@ function App() {
         <section className="order-benefits" aria-label="Ordering offers">
           <div className="benefits-inner">
             <div className="benefit-delivery"><Icon name="scooter" size={32} /><div><strong>Delivered to your door</strong><span>Free delivery from {money(pricing.freeDeliveryAt)}</span></div></div>
-            <div className="benefit-offer"><div><strong>Save 10% on your order</strong><span>Use promo code CRAVE10</span></div><button className="offer-code" onClick={() => { setCoupon('CRAVE10'); applyCoupon('CRAVE10'); }} disabled={couponApplied?.code === 'CRAVE10'}>{couponApplied?.code === 'CRAVE10' ? 'Applied' : 'Apply offer'}<Icon name={couponApplied?.code === 'CRAVE10' ? 'check' : 'arrow'} size={16} /></button></div>
+            <div className="benefit-offer"><div><strong>Save 10% on your order</strong><span>Use promo code CRAVE10</span></div><button className="offer-code" onClick={applyOffer} disabled={coupon?.code === 'CRAVE10'}>{coupon?.code === 'CRAVE10' ? 'Applied' : 'Apply offer'}<Icon name={coupon?.code === 'CRAVE10' ? 'check' : 'arrow'} size={16} /></button></div>
           </div>
         </section>
 
         <section className="menu-section" id="menu">
           <div className="section-topline">
-            <div><h2>Explore our menu</h2><p className="currency-note">{CURRENCY_NOTE}</p></div>
+            <div><h2>Explore our menu</h2><p className="currency-note">Prices in Sri Lankan rupees (LKR).</p></div>
             <div className="search-box">
               <Icon name="search" size={20} />
               <input
                 ref={searchInputRef}
                 aria-label="Search dishes and restaurants"
                 placeholder="Search dishes or kitchens"
+                maxLength={60}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -540,25 +396,33 @@ function App() {
             <aside className="menu-sidebar" aria-label="Menu categories">
               <h3>Categories</h3>
               <div className="category-list" role="group" aria-label="Filter by food category">
-                {chips.map((category) => (
+                {chips.map((name) => (
                   <button
-                    key={category.name}
-                    className={`category-chip ${activeCategory === category.name ? 'selected' : ''}`}
-                    aria-pressed={activeCategory === category.name}
-                    onClick={() => setActiveCategory(category.name)}
+                    key={name}
+                    className={`category-chip ${activeCategory === name ? 'selected' : ''}`}
+                    aria-pressed={activeCategory === name}
+                    onClick={() => setActiveCategory(name)}
                   >
-                    {category.name === SAVED && <Icon name="heart" size={16} />}{category.name}
-                    {category.count > 0 && <b>{category.count}</b>}
+                    {name === SAVED && <Icon name="heart" size={16} />}{name}
+                    {name === SAVED && savedCount > 0 && <b>{savedCount}</b>}
                   </button>
                 ))}
               </div>
             </aside>
             <div className="menu-results">
               {menu.status === 'ready' && (
-                <p className="results-count" aria-live="polite">
-                  {filteredFood.length} {filteredFood.length === 1 ? 'dish' : 'dishes'}
-                  {search && <> for “{search}”</>}
-                </p>
+                <div className="results-bar">
+                  <p className="results-count" aria-live="polite">
+                    {plural(filteredFood.length, 'dish', 'dishes')}
+                    {search.trim() && <> for “{search.trim()}”</>}
+                  </p>
+                  <label className="sort-select">
+                    Sort by
+                    <select value={sort} onChange={(event) => setSort(event.target.value)}>
+                      {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                  </label>
+                </div>
               )}
 
               {menu.status === 'loading' && (
@@ -579,7 +443,7 @@ function App() {
               <div className="food-grid" hidden={menu.status !== 'ready'}>
                 {filteredFood.map((food) => {
                   const isFavorite = favorites.includes(food.id);
-                  const inCart = cart.find((item) => item.id === food.id);
+                  const inCart = cartItems.find((item) => item.id === food.id);
                   return (
                     <article className="food-card" key={food.id}>
                       <div className="food-image-wrap">
@@ -597,7 +461,7 @@ function App() {
                           <span>{food.time}</span>
                         </div>
                         <h3>{food.name}</h3>
-                        <p className="food-restaurant">{food.restaurant} <span>· {food.tag}</span></p>
+                        <p className="food-restaurant">{food.restaurant} {food.tag && <span>· {food.tag}</span>}</p>
                         <p className="food-description">{food.description}</p>
                         <div className="food-footer">
                           <strong>{money(food.price)}</strong>
@@ -622,7 +486,7 @@ function App() {
           </div>
         </section>
 
-        <section className="kitchens" id="kitchens">
+        <section className="kitchens" id="kitchens" hidden={!kitchens.length}>
           <div className="kitchens-heading">
             <div>
               <h2>Our kitchens</h2>
@@ -643,7 +507,7 @@ function App() {
                   <small>{kitchen.cuisine} · {kitchen.time}</small>
                   <span className="kitchen-meta">
                     <span className="food-rating"><Icon name="star" size={13} filled />{kitchen.rating}</span>
-                    <span>{kitchen.dishes} {kitchen.dishes === 1 ? 'dish' : 'dishes'}</span>
+                    <span>{plural(kitchen.dishes, 'dish', 'dishes')}</span>
                   </span>
                 </span>
               </button>
@@ -675,176 +539,93 @@ function App() {
             <a href="#menu">Menu</a>
             <a href="#kitchens">Kitchens</a>
             <a href="#how-it-works">How it works</a>
-            <button onClick={() => setCartOpen(true)}>Cart</button>
+            <button onClick={() => setLayer('cart')}>Cart</button>
           </nav>
         </div>
-        <small>© 2026 Crave Club · {CURRENCY_NOTE}</small>
+        <small>© {new Date().getFullYear()} Crave Club · {PAYMENT_NOTE}</small>
       </footer>
 
       {showBagBar && (
-        <button className="mobile-bag-bar" onClick={() => setCartOpen(true)}>
+        <button className="mobile-bag-bar" onClick={() => setLayer('cart')}>
           <span className="bag-count">{itemCount}</span>
           <span>View cart</span>
-          <strong>{money(subtotal)}</strong>
+          <strong>{money(totals.subtotal)}</strong>
         </button>
       )}
 
-      {toast && <div className="toast" role="status"><span><Icon name="check" size={14} /></span>{toast}</div>}
+      {toast && <div className={`toast is-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'}><span><Icon name={toast.tone === 'error' ? 'alert' : 'check'} size={14} /></span>{toast.message}</div>}
 
-      {cartOpen && (
-        <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCart(); }}>
-          <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Cart">
-            <div className="drawer-header">
-              <div>
-                <h2>{checkout ? 'Delivery details' : 'Cart'} <span>({itemCount})</span></h2>
-              </div>
-              <button className="close-button" onClick={closeCart} aria-label="Close cart"><Icon name="close" size={18} /></button>
-            </div>
-            {!cart.length ? (
-              <div className="empty-cart">
-                <span>🥡</span>
-                <h3>Your cart is empty.</h3>
-                <p>Explore the menu to add your favorite dishes.</p>
-                <button className="primary-button" onClick={() => { closeCart(); scrollToMenu(); }}>Explore the menu <Icon name="arrow" size={18} /></button>
-              </div>
-            ) : checkout ? (
-              <form className="checkout-form" onSubmit={placeOrder}>
-                <p className="checkout-intro">Enter your delivery information.</p>
-                <p className="currency-note">{CURRENCY_NOTE}</p>
-                <label>Your name<input name="name" autoComplete="name" defaultValue={user?.name || ''} placeholder="Your full name" required /></label>
-                <label>Delivery address<input name="address" autoComplete="street-address" placeholder="House number, street, city" required /></label>
-                <label>Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="077 123 4567" required /></label>
-                <label>Delivery note <span className="optional">(optional)</span><textarea name="note" rows="2" maxLength={300} placeholder="Gate code, leave at the door..." /></label>
-                {checkoutError && <p className="auth-message is-error" role="alert">{checkoutError}</p>}
-                <button className="primary-button checkout-submit" type="submit" disabled={placingOrder}>
-                  {placingOrder ? 'Placing your order...' : `Place order · ${money(total)}`}
-                </button>
-                <button className="text-button back-to-bag" type="button" onClick={() => setCheckout(false)}>← Back to cart</button>
-              </form>
-            ) : (
-              <>
-                <div className="cart-items">
-                  {cart.map((item) => (
-                    <div className="cart-item" key={item.id}>
-                      <FoodImage id={item.image} width={240} alt="" />
-                      <div className="cart-item-info">
-                        <h3>{item.name}</h3>
-                        <p>{item.restaurant}</p>
-                        <div className="cart-item-row">
-                          <strong>{money(item.price * item.quantity)}</strong>
-                          <Quantity item={item} onChange={changeQuantity} />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="cart-bottom">
-                  <div className="free-delivery">
-                    <span>{subtotal >= pricing.freeDeliveryAt ? 'You unlocked free delivery!' : `Add ${money(pricing.freeDeliveryAt - subtotal)} more for free delivery`}</span>
-                    <div className="progress"><i style={{ width: `${Math.min(100, (subtotal / pricing.freeDeliveryAt) * 100)}%` }} /></div>
-                  </div>
-                  <form className="coupon-entry" onSubmit={(event) => { event.preventDefault(); applyCoupon(); }}>
-                    <input aria-label="Promo code" placeholder="Got a promo code?" value={coupon} onChange={(event) => { setCoupon(event.target.value); setCouponApplied(null); }} />
-                    <button type="submit">Apply</button>
-                  </form>
-                  {couponApplied && <div className="coupon-success">{couponApplied.code} applied — {couponApplied.percentOff}% off</div>}
-                  <div className="totals">
-                    <div><span>Subtotal</span><span>{money(subtotal)}</span></div>
-                    <div><span>Delivery</span><span>{delivery === 0 ? 'Free' : money(delivery)}</span></div>
-                    <div><span>Estimated tax</span><span>{money(tax)}</span></div>
-                    {couponApplied && <div><span>Discount</span><span>−{money(discount)}</span></div>}
-                    <div className="total-line"><strong>Total</strong><strong>{money(total)}</strong></div>
-                  </div>
-                  <button className="primary-button checkout-button" onClick={startCheckout}>
-                    {token ? 'Continue to checkout' : 'Sign in to check out'} <Icon name="arrow" size={18} />
-                  </button>
-                  <p className="currency-note cart-currency-note">{CURRENCY_NOTE}</p>
-                </div>
-              </>
-            )}
-          </aside>
-        </div>
+      {(layer === 'cart' || layer === 'checkout') && (
+        <CartDrawer
+          items={cartItems}
+          itemCount={itemCount}
+          totals={totals}
+          pricing={pricing}
+          menuStatus={menu.status}
+          coupon={coupon}
+          user={user}
+          token={token}
+          checkout={layer === 'checkout'}
+          onCheckout={() => (token ? setLayer('checkout') : signInToCheckout())}
+          onBack={() => setLayer('cart')}
+          onClose={closeLayer}
+          onBrowse={browseMenu}
+          onChange={changeQuantity}
+          onRetryMenu={loadMenu}
+          onCoupon={setCoupon}
+          onOrdered={handleOrdered}
+          onSignedOut={(message) => { sessionEnded(message); signInToCheckout(); }}
+          onDishesChanged={loadMenu}
+        />
       )}
 
-      {authOpen && (
-        <div className="overlay centered" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
-          <div className="auth-modal" role="dialog" aria-modal="true" aria-label={authMode === 'login' ? 'Log in' : 'Create an account'}>
-            <div className="auth-photo">
-              <FoodImage id="photo-1565299624946-b28f40a0ae38" width={700} alt="" />
-            </div>
-            <div className="auth-panel">
-              <button className="close-button auth-close" onClick={() => { setAuthOpen(false); setResumeCheckout(false); }} aria-label="Close"><Icon name="close" size={18} /></button>
-              <Auth initialMode={authMode} onLoginSuccess={handleLogin} onModeChange={setAuthMode} />
-            </div>
+      {layer === 'auth' && (
+        <Dialog centered label={authMode === 'login' ? 'Log in' : 'Create an account'} className="auth-modal" onClose={closeLayer}>
+          <div className="auth-photo">
+            <FoodImage id="photo-1565299624946-b28f40a0ae38" width={700} alt="" />
           </div>
-        </div>
-      )}
-
-      {order && (
-        <div className="overlay centered" onMouseDown={(event) => { if (event.target === event.currentTarget) setOrder(null); }}>
-          <div className="order-modal" role="dialog" aria-modal="true" aria-label="Order confirmed">
-            <button className="close-button order-close" onClick={() => setOrder(null)} aria-label="Close"><Icon name="close" size={18} /></button>
-            <div className="order-check"><Icon name="check" size={30} /></div>
-            <h2>Order confirmed.</h2>
-            <p>Thanks, {order.delivery.name}! Your {order.itemCount === 1 ? 'item is' : `${order.itemCount} items are`} being made fresh and will be at your door in about <strong>{order.eta}</strong>.</p>
-            <dl className="order-details">
-              <div><dt>Order number</dt><dd>#{order.orderNumber}</dd></div>
-              <div><dt>Delivering to</dt><dd>{order.delivery.address}</dd></div>
-              <div><dt>Order total</dt><dd>{money(order.total)}{order.coupon && ` (${order.coupon} applied)`}</dd></div>
-            </dl>
-            <p className="currency-note order-currency-note">{CURRENCY_NOTE}</p>
-            <button className="primary-button" onClick={() => setOrder(null)}>Continue browsing</button>
-            <button className="text-button" onClick={() => { setOrder(null); openOrders(); }}>See your orders</button>
+          <div className="auth-panel">
+            <button className="close-button auth-close" onClick={closeLayer} aria-label="Close"><Icon name="close" size={18} /></button>
+            <Auth mode={authMode} onModeChange={setAuthMode} onLoginSuccess={handleLogin} />
           </div>
-        </div>
+        </Dialog>
       )}
 
-      {ordersView && (
-        <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setOrdersView(null); }}>
-          <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Your orders">
-            <div className="drawer-header">
-              <div>
-                <h2>Your orders</h2>
-              </div>
-              <button className="close-button" onClick={() => setOrdersView(null)} aria-label="Close orders"><Icon name="close" size={18} /></button>
-            </div>
-            <p className="currency-note">{CURRENCY_NOTE}</p>
-            {ordersView.status === 'loading' && <p className="orders-note">Loading your orders...</p>}
-            {ordersView.status === 'error' && (
-              <div className="empty-cart">
-                <h3>We couldn’t load your orders.</h3>
-                <p>{ordersView.error}</p>
-                <button className="primary-button" onClick={openOrders}>Try again</button>
-              </div>
-            )}
-            {ordersView.status === 'ready' && !ordersView.orders.length && (
-              <div className="empty-cart">
-                <span>🧾</span>
-                <h3>No orders yet.</h3>
-                <p>Your orders will show up here.</p>
-                <button className="primary-button" onClick={() => { setOrdersView(null); scrollToMenu(); }}>Explore the menu <Icon name="arrow" size={18} /></button>
-              </div>
-            )}
-            {ordersView.status === 'ready' && ordersView.orders.length > 0 && (
-              <ol className="order-list">
-                {ordersView.orders.map((past) => (
-                  <li key={past.id} className="order-card">
-                    <div className="order-card-top">
-                      <strong>#{past.orderNumber}</strong>
-                      <span className={`order-status status-${past.status}`}>{STATUS_LABELS[past.status] || past.status}</span>
-                    </div>
-                    <small>{new Date(past.createdAt).toLocaleString()}</small>
-                    <p>{past.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
-                    <div className="order-card-bottom">
-                      <span>{past.delivery.address}</span>
-                      <strong>{money(past.total)}</strong>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </aside>
-        </div>
+      {layer === 'confirmed' && (
+        <Dialog centered label="Order confirmed" className="order-modal" onClose={closeLayer}>
+          <button className="close-button order-close" onClick={closeLayer} aria-label="Close"><Icon name="close" size={18} /></button>
+          <div className="order-check"><Icon name="check" size={30} /></div>
+          <h2>Order confirmed.</h2>
+          <p>Thanks, {order.delivery.name}! We have your order for {plural(order.itemCount, 'item')}. Estimated delivery: <strong>{order.eta}</strong>.</p>
+          <dl className="order-details">
+            <div><dt>Order number</dt><dd>#{order.orderNumber}</dd></div>
+            <div><dt>Delivering to</dt><dd>{order.delivery.address}</dd></div>
+            <div><dt>Order total</dt><dd>{money(order.total)}{order.coupon && ` (${order.coupon} applied)`}</dd></div>
+          </dl>
+          <p className="currency-note order-currency-note">{PAYMENT_NOTE}</p>
+          <button className="primary-button" onClick={() => setLayer('orders')}>Follow your order</button>
+          <button className="text-button" onClick={closeLayer}>Continue browsing</button>
+        </Dialog>
+      )}
+
+      {layer === 'orders' && (
+        <OrdersDrawer
+          token={token}
+          onClose={closeLayer}
+          onBrowse={browseMenu}
+          onReorder={reorder}
+          onSignedOut={sessionEnded}
+          notify={notify}
+        />
+      )}
+
+      {layer === 'staff' && (
+        <StaffDrawer
+          token={token}
+          onClose={() => { closeLayer(); loadMenu(); }}
+          onSignedOut={sessionEnded}
+          notify={notify}
+        />
       )}
     </div>
   );

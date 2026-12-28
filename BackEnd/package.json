@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "set-role": "node scripts/set-role.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

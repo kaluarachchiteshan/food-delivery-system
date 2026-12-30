@@ -1,5 +1,9 @@
 const mongoose = require('mongoose');
 
+// How many "average" votes the kitchen's own rating counts for. It keeps one
+// early review from swinging a dish between 1 and 5 stars.
+const RATING_WEIGHT = 10;
+
 const dishSchema = new mongoose.Schema({
   slug: { type: String, required: true, unique: true, trim: true },
   name: { type: String, required: true, trim: true },
@@ -13,21 +17,42 @@ const dishSchema = new mongoose.Schema({
   description: String,
   sortOrder: { type: Number, default: 0 },
   available: { type: Boolean, default: true },
+  // What staff changed. Kept apart from the fields above, because those are
+  // written again from data/menu.js on every start (see lib/seed.js).
+  overrides: {
+    name: String,
+    description: String,
+    price: { type: Number, min: 0 },
+  },
+  // Totals of the customer reviews of this dish (see models/Review.js).
+  reviewCount: { type: Number, default: 0, min: 0 },
+  reviewTotal: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });
+
+dishSchema.index({ available: 1, sortOrder: 1, name: 1 });
+
+// The name, description and price that count right now.
+dishSchema.methods.current = function current() {
+  return {
+    name: this.overrides?.name ?? this.name,
+    description: this.overrides?.description ?? this.description,
+    price: this.overrides?.price ?? this.price,
+  };
+};
 
 // The shape the frontend receives: the slug is the public id.
 dishSchema.methods.toPublic = function toPublic() {
+  const rating = ((this.rating ?? 0) * RATING_WEIGHT + this.reviewTotal) / (RATING_WEIGHT + this.reviewCount);
   return {
     id: this.slug,
-    name: this.name,
+    ...this.current(),
     restaurant: this.restaurant,
     category: this.category,
-    price: this.price,
-    rating: this.rating,
+    rating: Math.round(rating * 10) / 10,
+    reviewCount: this.reviewCount,
     time: this.time,
     tag: this.tag,
     image: this.image,
-    description: this.description,
   };
 };
 

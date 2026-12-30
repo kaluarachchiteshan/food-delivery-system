@@ -1,6 +1,6 @@
 # Crave Club: Food Delivery System
 
-A food ordering web app with a React frontend, a Node/Express API and MongoDB, packaged with Docker. Customers browse a menu served from the database, sign up, sign in, place orders, follow them step by step, cancel or repeat them. Restaurant staff move orders forward and mark dishes as sold out. Prices are in Sri Lankan rupees (LKR); no payment is collected.
+A food ordering web app with a React frontend, a Node/Express API and MongoDB, packaged with Docker. Customers browse a menu served from the database, save addresses, place orders, follow them live, cancel or repeat them, and rate their food after delivery. Restaurant staff work from a live order board, change prices, mark dishes as sold out and read sales figures. Prices are in Sri Lankan rupees (LKR); no payment is collected.
 
 ## Run with Docker
 
@@ -36,7 +36,7 @@ docker compose --profile local-db up -d --build
 | Service    | Image                                  | Exposed            | Role                                      |
 | ---------- | -------------------------------------- | ------------------ | ----------------------------------------- |
 | `frontend` | Nginx (unprivileged), multi-stage build | `8081` on the host | Serves the site, forwards `/api` to backend |
-| `backend`  | Node 24 Alpine                         | Internal only      | REST API: auth, menu, coupons, orders     |
+| `backend`  | Node 24 Alpine                         | Internal only      | REST API and live updates                  |
 | `database` | MongoDB 8.3 (`local-db` profile only)  | Internal only      | Optional local database                   |
 
 The frontend starts once the backend reports healthy, which requires a working database connection. On every start the backend loads the menu from `BackEnd/data/menu.js` into MongoDB, updating dishes that already exist.
@@ -48,20 +48,29 @@ The browser calls the API on the same origin (`/api`); Nginx forwards it to the 
 | Method and path | Sign-in | Purpose |
 | --- | --- | --- |
 | `GET /api/health` | | `200` when MongoDB is connected, `503` otherwise |
-| `POST /api/auth/register` | | Create an account and sign in: `name`, `email`, `password` (6+ characters). Returns a JWT and the user |
+| `POST /api/auth/register` | | Create an account and sign in: `name`, `email`, `password` (8+ characters). Returns a JWT and the user |
 | `POST /api/auth/login` | | Returns a JWT and the user. 10 tries per account every 15 minutes |
 | `GET /api/auth/me` | yes | Checks a saved token is still valid |
+| `PATCH /api/account` | yes | Changes the `name` |
+| `POST /api/account/password` | yes | `currentPassword`, `newPassword`. Signs out other devices and returns a new token |
+| `POST /api/account/addresses`, `DELETE /api/account/addresses/:id` | yes | Saved addresses (`label`, `address`, `phone`), up to 5 |
 | `GET /api/menu` | | Dishes and the pricing rules (free delivery threshold, delivery fee, tax rate) |
+| `GET /api/dishes/:slug/reviews` | | The latest 20 reviews of a dish |
 | `GET /api/coupons/:code` | | Checks a promo code (`CRAVE10` gives 10% off) |
 | `POST /api/orders` | yes | Places an order: `items` (`dishId`, `quantity`), optional `coupon`, `delivery` (`name`, `address`, `phone`, `note`). An optional `requestId` makes a retry safe: the same id never creates a second order |
-| `GET /api/orders` | yes | The signed-in customer's latest 20 orders |
+| `GET /api/orders` | yes | The customer's orders, newest first, 10 at a time. Pass the `next` value as `?before=` for older ones |
 | `POST /api/orders/:id/cancel` | yes | Cancels an order the kitchen has not started |
+| `POST /api/orders/:id/reviews` | yes | Rates dishes of a delivered order, once: `reviews` (`dishId`, `rating` 1 to 5, optional `comment`) |
+| `GET /api/events` | yes | A `text/event-stream` that says when orders or the menu changed; the browser then loads them again |
 | `GET /api/staff/orders` | staff | Open orders, and the latest closed ones |
 | `PATCH /api/staff/orders/:id` | staff | Moves an order to its next `status` |
 | `GET /api/staff/dishes` | staff | The whole menu, including sold-out dishes |
-| `PATCH /api/staff/dishes/:slug` | staff | Sets `available` to `true` or `false` |
+| `PATCH /api/staff/dishes/:slug` | staff | Changes `available`, `name`, `description` or `price` |
+| `GET /api/staff/report?days=7` | staff | Sales per day, best sellers and delivery time for 7 or 30 days |
 
-Send the token as `Authorization: Bearer <token>`. Order totals are always recalculated on the server from database prices.
+Send the token as `Authorization: Bearer <token>`. Order totals are always recalculated on the server from database prices. Requests are limited per address, and sign-in, sign-up and ordering more strictly.
+
+The backend logs one JSON line per request. Each answer has an `X-Request-Id` header, and a server error also returns it as `requestId`, so the matching log line is easy to find.
 
 An order goes `placed` → `preparing` → `on_the_way` → `delivered`. It can be `cancelled` by the customer while it is `placed`, and by staff until it is on the way.
 
@@ -78,9 +87,10 @@ MongoDB database `food-delivery`:
 
 | Collection | Holds |
 | --- | --- |
-| `users` | Name, email (stored lowercase, unique), bcrypt password hash, `role`, latest delivery address and phone |
-| `dishes` | The menu, seeded from `BackEnd/data/menu.js`. `available` belongs to staff and survives restarts |
+| `users` | Name, email (stored lowercase, unique), bcrypt password hash, `role`, saved addresses, latest delivery details, `tokenVersion` (goes up with each password change) |
+| `dishes` | The menu, seeded from `BackEnd/data/menu.js`. `available`, `overrides` (what staff changed) and the review totals survive restarts |
 | `orders` | Items with the price charged, currency, totals, delivery details, status with its history, owner. Orders without a `currency` are older ones in US dollars; the API shows them in rupees |
+| `reviews` | One rating per dish and order, with an optional comment and the customer's first name |
 
 Useful commands:
 
@@ -139,4 +149,4 @@ Work happens on `feature/*` branches merged into `develop` through pull requests
 
 ## Current limits
 
-Payment is not taken: an order is recorded and starts as "Order placed". There is no restaurant or admin screen yet to move orders to later statuses.
+Payment is not taken: an order is recorded and starts as "Order placed". Live updates and request limits are kept in memory, which suits the single backend container used here.

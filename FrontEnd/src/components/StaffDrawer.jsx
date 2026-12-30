@@ -1,25 +1,19 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { STATUS_LABELS, dateTime, money, plural } from '../lib/format';
+import { STATUS_LABELS, clockTime, dateTime, money, plural } from '../lib/format';
 import { useLiveData } from '../lib/useLiveData';
 import ConfirmButton from './ConfirmButton';
 import Dialog from './Dialog';
+import DrawerHeader from './DrawerHeader';
+import FoodImage from './FoodImage';
 import Icon from './Icon';
+import LoadState from './LoadState';
+import SalesReport from './SalesReport';
 
-const STEP_ACTIONS = { preparing: 'Start preparing', on_the_way: 'Send out for delivery', delivered: 'Mark as delivered' };
+const COLUMNS = { placed: 'New', preparing: 'Preparing', on_the_way: 'On the way' };
+const STEP_ACTIONS = { preparing: 'Start preparing', on_the_way: 'Send out', delivered: 'Delivered' };
 
-function LoadState({ status, error, reload }) {
-  if (status === 'loading') return <p className="orders-note">Loading...</p>;
-  if (status !== 'error') return null;
-  return (
-    <div className="empty-cart" role="alert">
-      <p>{error}</p>
-      <button type="button" className="primary-button" onClick={reload}>Try again</button>
-    </div>
-  );
-}
-
-function StaffOrder({ order, onMove }) {
+function Ticket({ order, onMove }) {
   const [busy, setBusy] = useState(false);
   const next = order.nextStatuses.find((status) => status !== 'cancelled');
   const move = async (status) => {
@@ -29,34 +23,28 @@ function StaffOrder({ order, onMove }) {
   };
 
   return (
-    <li className="order-card">
-      <div className="order-card-top">
-        <strong>#{order.orderNumber}</strong>
-        <span className={`order-status status-${order.status}`}>{STATUS_LABELS[order.status]}</span>
-      </div>
-      <small>{dateTime(order.createdAt)}</small>
-      <ul className="staff-items">
-        {order.items.map((item) => <li key={item.dish}><b>{item.quantity} ×</b> {item.name} <small>{item.restaurant}</small></li>)}
+    <li className="ticket">
+      <div className="ticket-top"><strong>#{order.orderNumber}</strong><span>{clockTime(order.createdAt)}, due {clockTime(order.dueAt)}</span></div>
+      <ul className="ticket-items">
+        {order.items.map((item) => <li key={item.dish}><b>{item.quantity}×</b><span>{item.name}<small>{item.restaurant}</small></span></li>)}
       </ul>
-      {order.delivery.note && <p className="staff-note">“{order.delivery.note}”</p>}
-      <div className="order-card-bottom">
-        <span>{order.delivery.name} · <a href={`tel:${order.delivery.phone.replace(/[^\d+]/g, '')}`}>{order.delivery.phone}</a><br />{order.delivery.address}</span>
-        <strong>{money(order.total)}</strong>
+      {order.delivery.note && <p className="ticket-note">{order.delivery.note}</p>}
+      <p className="ticket-to">
+        {order.delivery.name} · <a href={`tel:${order.delivery.phone.replace(/[^\d+]/g, '')}`}>{order.delivery.phone}</a><br />{order.delivery.address}
+      </p>
+      <p className="ticket-total">{money(order.total)}</p>
+      <div className="button-row">
+        <button type="button" className="primary-button is-small" onClick={() => move(next)} disabled={busy}>{STEP_ACTIONS[next]}</button>
+        {order.nextStatuses.includes('cancelled') && (
+          <ConfirmButton question="Cancel this order?" confirmLabel="Yes, cancel" onConfirm={() => move('cancelled')} disabled={busy}>Cancel</ConfirmButton>
+        )}
       </div>
-      {next && (
-        <div className="order-actions">
-          <button type="button" className="primary-button" onClick={() => move(next)} disabled={busy}>{STEP_ACTIONS[next]}</button>
-          {order.nextStatuses.includes('cancelled') && (
-            <ConfirmButton question="Cancel this order?" confirmLabel="Yes, cancel" onConfirm={() => move('cancelled')} disabled={busy}>Cancel order</ConfirmButton>
-          )}
-        </div>
-      )}
     </li>
   );
 }
 
 function StaffOrders({ token, onSignedOut, notify }) {
-  const { status, data, error, reload } = useLiveData('/api/staff/orders', token, onSignedOut);
+  const { status, data, error, reload } = useLiveData('/api/staff/orders', token, onSignedOut, 'orders');
 
   const move = async (order, nextStatus) => {
     try {
@@ -72,54 +60,118 @@ function StaffOrders({ token, onSignedOut, notify }) {
   if (status !== 'ready') return <LoadState status={status} error={error} reload={reload} />;
   return (
     <>
-      <h3 className="staff-heading">Open orders ({data.active.length})</h3>
-      {data.active.length
-        ? <ol className="order-list">{data.active.map((order) => <StaffOrder key={order.id} order={order} onMove={move} />)}</ol>
-        : <p className="orders-note">No open orders. New ones appear here by themselves.</p>}
+      <div className="board">
+        {Object.entries(COLUMNS).map(([step, title]) => {
+          const orders = data.active.filter((order) => order.status === step);
+          return (
+            <section key={step}>
+              <h3>{title} <span>{orders.length}</span></h3>
+              {orders.length
+                ? <ol>{orders.map((order) => <Ticket key={order.id} order={order} onMove={move} />)}</ol>
+                : <p className="muted small">{step === 'placed' ? 'New orders appear here by themselves.' : 'Nothing here.'}</p>}
+            </section>
+          );
+        })}
+      </div>
       {data.recent.length > 0 && (
-        <>
-          <h3 className="staff-heading">Recently closed</h3>
-          <ol className="order-list">{data.recent.map((order) => <StaffOrder key={order.id} order={order} onMove={move} />)}</ol>
-        </>
+        <section className="closed-orders">
+          <h3>Recently closed</h3>
+          <ul>
+            {data.recent.map((order) => (
+              <li key={order.id}>
+                <strong>#{order.orderNumber}</strong>
+                <span>{dateTime(order.createdAt)}</span>
+                <span>{plural(order.itemCount, 'item')}</span>
+                <span>{money(order.total)}</span>
+                <span className={`status status-${order.status}`}>{STATUS_LABELS[order.status]}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
 }
 
-function StaffMenu({ token, onSignedOut, notify }) {
-  const { status, data, error, reload } = useLiveData('/api/staff/dishes', token, onSignedOut);
-  const [saving, setSaving] = useState('');
+function DishEditor({ dish, onSave, onDone }) {
+  const [fields, setFields] = useState({ name: dish.name, price: String(dish.price), description: dish.description });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const field = (name) => ({ value: fields[name], onChange: (event) => setFields((current) => ({ ...current, [name]: event.target.value })) });
+  const { original } = dish;
+  const isOriginal = fields.name === original.name && Number(fields.price) === original.price && fields.description === original.description;
 
-  const toggle = async (dish) => {
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    const failure = await onSave(dish, { ...fields, price: Number(fields.price) });
+    setBusy(false);
+    if (failure) setError(failure);
+    else onDone();
+  };
+
+  return (
+    <form className="form dish-editor" onSubmit={submit}>
+      <label>Name<input {...field('name')} maxLength={60} required /></label>
+      <label>Price in rupees<input {...field('price')} type="number" min="1" max="100000" step="1" required /></label>
+      <label className="is-full">Description<textarea {...field('description')} rows="2" maxLength={200} required /></label>
+      {error && <p className="form-error is-full" role="alert">{error}</p>}
+      <div className="button-row is-full">
+        <button type="submit" className="primary-button is-small" disabled={busy}>Save dish</button>
+        <button type="button" className="quiet-button" onClick={onDone}>Cancel</button>
+        {!isOriginal && <button type="button" className="link-button" onClick={() => setFields({ name: original.name, price: String(original.price), description: original.description })}>Fill in the original</button>}
+      </div>
+    </form>
+  );
+}
+
+function StaffMenu({ token, onSignedOut, notify }) {
+  const { status, data, error, reload } = useLiveData('/api/staff/dishes', token, onSignedOut, 'menu');
+  const [saving, setSaving] = useState('');
+  const [editing, setEditing] = useState('');
+
+  // Answers with an error message, or nothing when it worked.
+  const save = async (dish, body, message = `${body.name} is saved`) => {
     setSaving(dish.id);
     try {
-      await api(`/api/staff/dishes/${encodeURIComponent(dish.id)}`, { method: 'PATCH', token, body: { available: !dish.available } });
-      notify(`${dish.name} is ${dish.available ? 'sold out' : 'back on the menu'}`);
+      await api(`/api/staff/dishes/${encodeURIComponent(dish.id)}`, { method: 'PATCH', token, body });
+      notify(message);
       await reload();
+      return '';
     } catch (failure) {
       if (failure.status === 401) onSignedOut(failure.message);
-      else notify(failure.message, 'error');
+      return failure.message;
+    } finally {
+      setSaving('');
     }
-    setSaving('');
+  };
+  const toggle = async (dish) => {
+    const failure = await save(dish, { available: !dish.available }, `${dish.name} is ${dish.available ? 'sold out' : 'back on the menu'}`);
+    if (failure) notify(failure, 'error');
   };
 
   if (status !== 'ready') return <LoadState status={status} error={error} reload={reload} />;
   return (
     <>
-      <p className="orders-note">{plural(data.dishes.filter((dish) => dish.available).length, 'dish', 'dishes')} on the menu. Sold-out dishes are hidden from customers.</p>
+      <p className="muted">{data.dishes.filter((dish) => dish.available).length} of {plural(data.dishes.length, 'dish', 'dishes')} on the menu. Customers do not see sold-out dishes.</p>
       <ul className="staff-dishes">
         {data.dishes.map((dish) => (
           <li key={dish.id}>
-            <span><strong>{dish.name}</strong><small>{dish.restaurant} · {money(dish.price)}</small></span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={dish.available}
-              aria-label={`${dish.name} available`}
-              className="switch"
-              disabled={saving === dish.id}
-              onClick={() => toggle(dish)}
-            ><i />{dish.available ? 'Available' : 'Sold out'}</button>
+            <div className="staff-dish">
+              <FoodImage id={dish.image} width={120} alt="" />
+              <span><strong>{dish.name}</strong><small>{dish.restaurant} · {money(dish.price)}</small></span>
+              <button type="button" className="quiet-button" onClick={() => setEditing(editing === dish.id ? '' : dish.id)} aria-expanded={editing === dish.id} aria-label={`Edit ${dish.name}`}><Icon name="pencil" size={16} />Edit</button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={dish.available}
+                aria-label={`${dish.name} available`}
+                className="switch"
+                disabled={saving === dish.id}
+                onClick={() => toggle(dish)}
+              ><i />{dish.available ? 'Available' : 'Sold out'}</button>
+            </div>
+            {editing === dish.id && <DishEditor dish={dish} onSave={save} onDone={() => setEditing('')} />}
           </li>
         ))}
       </ul>
@@ -127,20 +179,24 @@ function StaffMenu({ token, onSignedOut, notify }) {
   );
 }
 
+const TABS = {
+  orders: { label: 'Orders', Panel: StaffOrders },
+  menu: { label: 'Menu', Panel: StaffMenu },
+  report: { label: 'Sales', Panel: SalesReport },
+};
+
 export default function StaffDrawer({ token, onClose, onSignedOut, notify }) {
   const [tab, setTab] = useState('orders');
-  const Panel = tab === 'orders' ? StaffOrders : StaffMenu;
+  const { Panel } = TABS[tab];
   return (
-    <Dialog label="Restaurant staff" className="cart-drawer staff-drawer" onClose={onClose}>
-      <div className="drawer-header">
-        <h2>Kitchen desk</h2>
-        <button type="button" className="close-button" onClick={onClose} aria-label="Close kitchen desk"><Icon name="close" size={18} /></button>
+    <Dialog label="Kitchen desk" className="drawer desk" onClose={onClose}>
+      <DrawerHeader title="Kitchen desk" onClose={onClose} closeLabel="Close kitchen desk" />
+      <div className="drawer-body">
+        <div className="segmented" role="group" aria-label="Kitchen desk sections">
+          {Object.entries(TABS).map(([key, { label }]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+        </div>
+        <Panel token={token} onSignedOut={onSignedOut} notify={notify} />
       </div>
-      <div className="staff-tabs" role="group" aria-label="Kitchen desk sections">
-        <button type="button" aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}>Orders</button>
-        <button type="button" aria-pressed={tab === 'menu'} onClick={() => setTab('menu')}>Menu</button>
-      </div>
-      <Panel token={token} onSignedOut={onSignedOut} notify={notify} />
     </Dialog>
   );
 }

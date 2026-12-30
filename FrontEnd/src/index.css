@@ -1,82 +1,71 @@
-/* Crave Club – shared design tokens and base elements. */
+/* Crave Club – design tokens and base elements.
+   Every dish is photographed on dark green linen, so that green is the brand
+   colour. Turmeric yellow is kept for the things you can do. */
 :root {
   color-scheme: light;
-  font-family: var(--body);
-  color: var(--ink);
-  background: var(--paper);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-
-  --paper: #faf8f4;
+  --paper: #ffffff;
   --surface: #ffffff;
-  --soft: #f4eee6;
-  --field: #ffffff;
-  --ink: #29201d;
-  --muted: #6c625d;
-  --line: #e7dfd7;
-  --brand: #ad292d;
-  --brand-hover: #841b20;
-  --brand-text: #ad292d;
-  --on-brand: #ffffff;
-  --gold: #a56a15;
-  --gold-soft: #f1dfc7;
-  --dark-cream: #f8f2e9;
-  --hero-bg: #f0e5d7;
-  --hero-ink: #29201d;
-  --hero-muted: #6c5a4f;
-  --band-bg: #251e1b;
-  --band-fg: #ffffff;
-  --band-muted: #e3d8d5;
-  --error-bg: #fbe9e4;
-  --error-fg: #942c21;
-  --success-bg: #e2eee3;
-  --success-fg: #28543d;
-  --focus: #841b20;
-  --shadow: 0 14px 42px rgb(48 24 20 / 13%);
-  --display: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --body: 'Manrope', 'Segoe UI', sans-serif;
-  --page: min(1280px, calc(100% - 80px));
-  --header-h: 75px;
+  --soft: #edf3ee;
+  --ink: #14291f;
+  --muted: #566a5e;
+  --line: #d6e0d8;
+  --leaf: #14291f;
+  --leaf-raised: #21402f;
+  --on-leaf: #f3f8f1;
+  --on-leaf-muted: #b5c9bb;
+  --action: #ffb71b;
+  --action-hover: #ffc84d;
+  --on-action: #14291f;
+  --link: #1b6844;
+  --heart: #cf3a1c;
+  --star: #b87400;
+  --good-bg: #dcefe2; --good: #17583a;
+  --warn-bg: #fff0cc; --warn: #6f4a00;
+  --bad-bg: #fde7e1; --bad: #9c2a12;
+  --focus: #1b6844;
+  --shadow: 0 18px 50px rgb(12 32 22 / 18%);
+  --radius: 18px;
+  --display: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
+  --body: 'Instrument Sans', 'Segoe UI', sans-serif;
+  --header-h: 72px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --paper: #181513; --surface: #241f1c; --soft: #342b26; --field: #201b1a;
-    --ink: #fff7ef; --muted: #d0c2bc; --line: #493d36;
-    --brand: #ff8881; --brand-hover: #ffaaa4; --brand-text: #ff8881; --on-brand: #321215;
-    --gold: #ffd17a; --gold-soft: #4b3422; --hero-bg: #322522; --hero-ink: #fff7ef; --hero-muted: #d0c2bc;
-    --band-bg: #100e0d; --band-fg: #fff7ef; --band-muted: #d0c2bc;
-    --error-bg: #402820; --error-fg: #ffc0b1; --success-bg: #234031; --success-fg: #a8dcb8;
-    --focus: #ffd17a; --shadow: 0 14px 42px rgb(0 0 0 / 35%);
+    --paper: #0c1611; --surface: #14231b; --soft: #1b2e24; --ink: #edf5ee; --muted: #a2b6a9; --line: #2a4235;
+    --leaf: #14291f; --leaf-raised: #21402f; --link: #82d3a6; --heart: #ff8a6e; --star: #ffc64a;
+    --good-bg: #1c4330; --good: #a6e5c0; --warn-bg: #443514; --warn: #ffd98a; --bad-bg: #4b231a; --bad: #ffbaa8;
+    --focus: #ffb71b; --shadow: 0 18px 50px rgb(0 0 0 / 50%);
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #181513; --surface: #241f1c; --soft: #342b26; --field: #201b1a;
-  --ink: #fff7ef; --muted: #d0c2bc; --line: #493d36;
-  --brand: #ff8881; --brand-hover: #ffaaa4; --brand-text: #ff8881; --on-brand: #321215;
-  --gold: #ffd17a; --gold-soft: #4b3422; --hero-bg: #322522; --hero-ink: #fff7ef; --hero-muted: #d0c2bc;
-  --band-bg: #100e0d; --band-fg: #fff7ef; --band-muted: #d0c2bc;
-  --error-bg: #402820; --error-fg: #ffc0b1; --success-bg: #234031; --success-fg: #a8dcb8;
-  --focus: #ffd17a; --shadow: 0 14px 42px rgb(0 0 0 / 35%);
+  --paper: #0c1611; --surface: #14231b; --soft: #1b2e24; --ink: #edf5ee; --muted: #a2b6a9; --line: #2a4235;
+  --leaf: #14291f; --leaf-raised: #21402f; --link: #82d3a6; --heart: #ff8a6e; --star: #ffc64a;
+  --good-bg: #1c4330; --good: #a6e5c0; --warn-bg: #443514; --warn: #ffd98a; --bad-bg: #4b231a; --bad: #ffbaa8;
+  --focus: #ffb71b; --shadow: 0 18px 50px rgb(0 0 0 / 50%);
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 30px); }
-body { margin: 0; min-width: 0; font-size: 15px; line-height: 1.55; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 12px); background: var(--paper); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 400 16px/1.55 var(--body); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+p { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-button:disabled { cursor: not-allowed; opacity: .6; }
-button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
-}
+button { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+button:disabled { cursor: not-allowed; opacity: .55; }
 a { color: inherit; text-decoration: none; }
 img { display: block; max-width: 100%; }
-::selection { background: var(--gold-soft); color: var(--ink); }
+small { font-size: .84em; }
+summary { width: fit-content; cursor: pointer; color: var(--link); font-size: 14px; font-weight: 600; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+[role='dialog']:focus { outline: none; }
 [hidden] { display: none !important; }
-@media (max-width: 1000px) { :root { --page: calc(100% - 48px); --header-h: 72px; } }
-@media (max-width: 600px) { :root { --page: calc(100% - 32px); --header-h: 66px; } }
+@media (max-width: 700px) { :root { --header-h: 62px; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

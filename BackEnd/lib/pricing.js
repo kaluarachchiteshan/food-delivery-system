@@ -41,4 +41,4 @@ const toRupees = (amount, currency) => (
   currency === PRICING.currency ? amount : roundCents(amount * LEGACY_LKR_PER_USD)
 )
 
-module.exports = { PRICING, findCoupon, calculateTotals, toRupees, roundCents }
+module.exports = { PRICING, findCoupon, calculateTotals, toRupees, roundCents, LEGACY_LKR_PER_USD }

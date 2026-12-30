@@ -3,12 +3,24 @@ const router = require('express').Router();
 const Dish = require('../models/Dish');
 const Order = require('../models/Order');
 const { requireAuth, requireStaff } = require('../middleware/auth');
+const events = require('../lib/events');
+const { text } = require('../lib/orderInput');
+const { buildReport } = require('../lib/report');
 const { ACTIVE_STATUSES, NEXT_STATUSES, statusesBefore } = require('../lib/orderStatus');
 
 router.use(requireAuth, requireStaff);
 
 const orderForStaff = (order) => ({ ...order.toPublic(), nextStatuses: NEXT_STATUSES[order.status] });
-const dishForStaff = (dish) => ({ ...dish.toPublic(), available: dish.available });
+const dishForStaff = (dish) => ({ ...dish.toPublic(), available: dish.available, original: { name: dish.name, description: dish.description, price: dish.price } });
+const REPORT_DAYS = [7, 30];
+const MAX_PRICE = 100000;
+
+// GET /api/staff/report?days=7  ->  sales per day, best sellers, delivery speed
+router.get('/report', async (req, res) => {
+  const days = Number(req.query.days ?? 7);
+  if (!REPORT_DAYS.includes(days)) return res.status(400).json({ message: 'Choose a report of 7 or 30 days.' });
+  return res.json(await buildReport(days));
+});
 
 // GET /api/staff/orders  ->  { active, recent }   (open orders oldest first, then the latest closed ones)
 router.get('/orders', async (req, res) => {
@@ -29,10 +41,13 @@ router.patch('/orders/:id', async (req, res) => {
   // Matching on the current status makes the step atomic: no skipped or repeated steps.
   const order = await Order.findOneAndUpdate(
     { _id: req.params.id, status: { $in: allowedFrom } },
-    { $set: { status }, $push: { statusHistory: { status, at: new Date() } } },
+    { $set: { status }, $push: { statusHistory: { status, at: new Date(), by: req.userId } } },
     { returnDocument: 'after' },
   );
-  if (order) return res.json({ order: orderForStaff(order) });
+  if (order) {
+    events.orderChanged(order.user);
+    return res.json({ order: orderForStaff(order) });
+  }
 
   const exists = await Order.exists({ _id: req.params.id });
   if (!exists) return res.status(404).json({ message: 'Order not found.' });
@@ -45,17 +60,42 @@ router.get('/dishes', async (req, res) => {
   res.json({ dishes: dishes.map(dishForStaff) });
 });
 
-// PATCH /api/staff/dishes/:slug  { available }  ->  { dish }
-router.patch('/dishes/:slug', async (req, res) => {
-  if (typeof req.body?.available !== 'boolean') {
-    return res.status(400).json({ message: 'Send available as true or false.' });
+// Reads the fields staff may change. A field set back to the original drops its override.
+const readDishChanges = (body, dish) => {
+  const changes = {};
+  if (body?.available !== undefined) {
+    if (typeof body.available !== 'boolean') return { error: 'Send available as true or false.' };
+    changes.available = body.available;
   }
-  const dish = await Dish.findOneAndUpdate(
-    { slug: req.params.slug },
-    { $set: { available: req.body.available } },
-    { returnDocument: 'after' },
-  );
+  const override = (field, value) => { changes[`overrides.${field}`] = value === dish[field] ? undefined : value; };
+  if (body?.name !== undefined) {
+    const name = text(body.name);
+    if (!name || name.length > 60) return { error: 'Please enter a dish name of at most 60 characters.' };
+    override('name', name);
+  }
+  if (body?.description !== undefined) {
+    const description = text(body.description);
+    if (!description || description.length > 200) return { error: 'Please enter a description of at most 200 characters.' };
+    override('description', description);
+  }
+  if (body?.price !== undefined) {
+    if (!Number.isInteger(body.price) || body.price < 1 || body.price > MAX_PRICE) {
+      return { error: `Please enter a price in whole rupees, up to ${MAX_PRICE}.` };
+    }
+    override('price', body.price);
+  }
+  return Object.keys(changes).length ? { changes } : { error: 'There is nothing to change.' };
+};
+
+// PATCH /api/staff/dishes/:slug  { available?, name?, description?, price? }  ->  { dish }
+router.patch('/dishes/:slug', async (req, res) => {
+  const dish = await Dish.findOne({ slug: req.params.slug });
   if (!dish) return res.status(404).json({ message: 'Dish not found.' });
+  const { changes, error } = readDishChanges(req.body, dish);
+  if (error) return res.status(400).json({ message: error });
+  dish.set(changes);
+  await dish.save();
+  events.menuChanged();
   return res.json({ dish: dishForStaff(dish) });
 });
 

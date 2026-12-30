@@ -2,6 +2,9 @@ const mongoose = require('mongoose');
 const { ORDER_STATUSES } = require('../lib/orderStatus');
 const { PRICING, toRupees } = require('../lib/pricing');
 
+// The later end of ESTIMATED_DELIVERY in routes/orders.js.
+const DELIVERY_MINUTES = 35;
+
 // Item name and price are copied into the order, so later menu changes
 // never alter what a customer was charged.
 const orderItemSchema = new mongoose.Schema({
@@ -15,6 +18,8 @@ const orderItemSchema = new mongoose.Schema({
 const statusChangeSchema = new mongoose.Schema({
   status: { type: String, enum: ORDER_STATUSES, required: true },
   at: { type: Date, required: true },
+  // The account that made the change.
+  by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { _id: false });
 
 const orderSchema = new mongoose.Schema({
@@ -40,11 +45,14 @@ const orderSchema = new mongoose.Schema({
   status: { type: String, enum: ORDER_STATUSES, default: 'placed' },
   statusHistory: [statusChangeSchema],
   eta: String,
+  reviewedAt: Date,
 }, { timestamps: true });
 
 // A customer's order list, and the staff list of open orders.
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: 1 });
+// The staff report.
+orderSchema.index({ createdAt: -1 });
 orderSchema.index(
   { user: 1, requestId: 1 },
   { unique: true, partialFilterExpression: { requestId: { $type: 'string' } } },
@@ -75,6 +83,8 @@ orderSchema.methods.toPublic = function toPublic() {
     status: this.status,
     statusHistory: this.statusHistory.map(({ status, at }) => ({ status, at })),
     eta: this.eta,
+    dueAt: new Date(this.createdAt.getTime() + DELIVERY_MINUTES * 60000),
+    canReview: this.status === 'delivered' && !this.reviewedAt,
     createdAt: this.createdAt,
   };
 };

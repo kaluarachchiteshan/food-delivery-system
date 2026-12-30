@@ -34,9 +34,9 @@ export default function Auth({ mode, onModeChange, onLoginSuccess }) {
 
   return (
     <div className="auth-content">
-      <h2>{isLogin ? 'Welcome back.' : 'Create an account'}</h2>
-      <p className="auth-subtitle">{isLogin ? 'Sign in to order and follow your orders.' : 'Join Crave Club to place and follow your orders.'}</p>
-      <form onSubmit={handleSubmit} className="auth-form">
+      <h2>{isLogin ? 'Welcome back' : 'Create an account'}</h2>
+      <p className="muted">{isLogin ? 'Sign in to order and follow your orders.' : 'Join Crave Club to place and follow your orders.'}</p>
+      <form onSubmit={handleSubmit} className="form">
         {!isLogin && (
           <label>
             Your name
@@ -69,8 +69,8 @@ export default function Auth({ mode, onModeChange, onLoginSuccess }) {
             id="auth-password"
             type={showPassword ? 'text' : 'password'}
             autoComplete={isLogin ? 'current-password' : 'new-password'}
-            placeholder={isLogin ? 'Your password' : 'At least 6 characters'}
-            minLength={isLogin ? undefined : 6}
+            placeholder={isLogin ? 'Your password' : 'At least 8 characters'}
+            minLength={isLogin ? undefined : 8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
@@ -79,9 +79,9 @@ export default function Auth({ mode, onModeChange, onLoginSuccess }) {
             <Icon name="eye" size={20} />
           </button>
         </div>
-        {error && <p className="auth-message is-error" role="alert">{error}</p>}
-        <button className="primary-button auth-submit" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'One moment...' : isLogin ? 'Sign in to Crave Club' : 'Create my account'}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary-button" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'One moment...' : isLogin ? 'Sign in' : 'Create account'}
         </button>
       </form>
       <p className="auth-switch">

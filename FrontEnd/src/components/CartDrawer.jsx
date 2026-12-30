@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { api } from '../api';
 import { PAYMENT_NOTE, money } from '../lib/format';
 import Dialog from './Dialog';
+import DrawerHeader from './DrawerHeader';
 import FoodImage from './FoodImage';
 import Icon from './Icon';
 import Quantity from './Quantity';
@@ -17,6 +18,17 @@ export default function CartDrawer({
   const [couponError, setCouponError] = useState('');
   const [error, setError] = useState('');
   const [placing, setPlacing] = useState(false);
+  const [delivery, setDelivery] = useState({
+    name: user?.name || '',
+    address: user?.lastDelivery?.address || '',
+    phone: user?.lastDelivery?.phone || '',
+    note: '',
+  });
+  const field = (name) => ({
+    name,
+    value: delivery[name],
+    onChange: (event) => setDelivery((current) => ({ ...current, [name]: event.target.value })),
+  });
   const lastRequest = useRef({ content: '', id: '' });
 
   const applyCoupon = async (event) => {
@@ -34,11 +46,10 @@ export default function CartDrawer({
   const placeOrder = async (event) => {
     event.preventDefault();
     if (!items.length || placing) return;
-    const form = new FormData(event.currentTarget);
     const body = {
       items: items.map((item) => ({ dishId: item.id, quantity: item.quantity })),
       coupon: coupon?.code,
-      delivery: Object.fromEntries(['name', 'address', 'phone', 'note'].map((field) => [field, form.get(field)])),
+      delivery,
     };
     // Sending the same order again (after a lost connection) reuses its id, so
     // the server can tell a retry from a second order.
@@ -61,72 +72,91 @@ export default function CartDrawer({
     }
   };
 
+  const costs = (
+    <div className="totals">
+      <div><span>Subtotal</span><span>{money(totals.subtotal)}</span></div>
+      <div><span>Delivery</span><span>{totals.delivery === 0 ? 'Free' : money(totals.delivery)}</span></div>
+      <div><span>Tax ({Math.round(pricing.taxRate * 100)}%)</span><span>{money(totals.tax)}</span></div>
+      {coupon && <div><span>Discount ({coupon.code})</span><span>−{money(totals.discount)}</span></div>}
+      <div className="total-line"><span>Total</span><strong>{money(totals.total)}</strong></div>
+    </div>
+  );
+
   let content;
   if (itemCount > 0 && !items.length) {
     // The saved cart is known, but the menu with names and prices is not here yet.
-    content = (
-      <div className="empty-cart">
-        {menuStatus === 'error' ? (
-          <>
-            <h3>We couldn’t load your cart.</h3>
-            <p>Your dishes are saved. Please try again in a moment.</p>
-            <button type="button" className="primary-button" onClick={onRetryMenu}>Try again</button>
-          </>
-        ) : <p>Loading your cart...</p>}
+    content = menuStatus === 'error' ? (
+      <div className="empty" role="alert">
+        <h3>We couldn’t load your cart</h3>
+        <p>Your dishes are saved. Please try again in a moment.</p>
+        <button type="button" className="primary-button" onClick={onRetryMenu}>Try again</button>
       </div>
-    );
+    ) : <p className="muted">Loading your cart...</p>;
   } else if (!items.length) {
     content = (
-      <div className="empty-cart">
-        <span aria-hidden="true">🥡</span>
-        <h3>Your cart is empty.</h3>
-        <p>Explore the menu to add your favorite dishes.</p>
-        <button type="button" className="primary-button" onClick={onBrowse}>Explore the menu <Icon name="arrow" size={18} /></button>
+      <div className="empty">
+        <span className="empty-plate"><Icon name="bag" size={38} /></span>
+        <h3>Your cart is empty</h3>
+        <p>Add a dish from the menu and it will wait for you here.</p>
+        <button type="button" className="primary-button" onClick={onBrowse}>See the menu</button>
       </div>
     );
   } else if (checkout) {
+    const saved = user?.addresses ?? [];
     content = (
-      <form className="checkout-form" onSubmit={placeOrder}>
-        <p className="checkout-intro">Where should we bring your order?</p>
-        <label>Your name<input name="name" autoComplete="name" maxLength={80} defaultValue={user?.name || ''} placeholder="Your full name" required /></label>
-        <label>Delivery address<input name="address" autoComplete="street-address" minLength={5} maxLength={200} defaultValue={user?.lastDelivery?.address || ''} placeholder="House number, street, city" required /></label>
-        <label>Phone number<input name="phone" type="tel" autoComplete="tel" maxLength={25} pattern="[0-9+\(\)\s\-]{7,25}" title="7 to 15 digits, for example 077 123 4567" defaultValue={user?.lastDelivery?.phone || ''} placeholder="077 123 4567" required /></label>
-        <label>Delivery note <span className="optional">(optional)</span><textarea name="note" rows="2" maxLength={300} placeholder="Gate code, leave at the door..." /></label>
-        {error && <p className="auth-message is-error" role="alert">{error}</p>}
-        <button className="primary-button checkout-submit" type="submit" disabled={placing}>
+      <form className="form checkout" onSubmit={placeOrder}>
+        <button className="link-button" type="button" onClick={onBack}><Icon name="back" size={17} />Back to cart</button>
+        {saved.length > 0 && (
+          <div className="address-picks" role="group" aria-label="Saved addresses">
+            {saved.map((place) => (
+              <button
+                key={place.id}
+                type="button"
+                aria-pressed={delivery.address === place.address && delivery.phone === place.phone}
+                onClick={() => setDelivery((current) => ({ ...current, address: place.address, phone: place.phone }))}
+              ><Icon name="pin" size={16} />{place.label}</button>
+            ))}
+          </div>
+        )}
+        <label>Your name<input {...field('name')} autoComplete="name" maxLength={80} placeholder="Your full name" required /></label>
+        <label>Delivery address<input {...field('address')} autoComplete="street-address" minLength={5} maxLength={200} placeholder="House number, street, city" required /></label>
+        <label>Phone number<input {...field('phone')} type="tel" autoComplete="tel" maxLength={25} pattern="[0-9+\(\)\s\-]{7,25}" title="7 to 15 digits, for example 077 123 4567" placeholder="077 123 4567" required /></label>
+        <label><span>Delivery note <span className="muted">(optional)</span></span><textarea {...field('note')} rows="2" maxLength={300} placeholder="Gate code, leave at the door..." /></label>
+        {costs}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary-button is-wide" type="submit" disabled={placing}>
           {placing ? 'Placing your order...' : `Place order · ${money(totals.total)}`}
         </button>
-        <p className="currency-note cart-currency-note">{PAYMENT_NOTE}</p>
-        <button className="text-button back-to-bag" type="button" onClick={onBack}>← Back to cart</button>
+        <p className="muted small centered-text">{PAYMENT_NOTE}</p>
       </form>
     );
   } else {
     content = (
       <>
-        <div className="cart-items">
+        <ul className="cart-items">
           {items.map((item) => (
-            <div className="cart-item" key={item.id}>
+            <li key={item.id}>
               <FoodImage id={item.image} width={240} alt="" />
-              <div className="cart-item-info">
+              <div>
                 <h3>{item.name}</h3>
-                <p>{item.restaurant}</p>
-                <div className="cart-item-row">
-                  <strong>{money(item.price * item.quantity)}</strong>
+                <p className="muted small">{item.restaurant}</p>
+                <div className="cart-row">
                   <Quantity item={item} onChange={onChange} />
+                  <strong>{money(item.price * item.quantity)}</strong>
                 </div>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
         <div className="cart-bottom">
           <div className="free-delivery">
-            <span>{totals.delivery === 0 ? 'You unlocked free delivery!' : `Add ${money(pricing.freeDeliveryAt - totals.subtotal)} more for free delivery`}</span>
-            <div className="progress"><i style={{ width: `${Math.min(100, (totals.subtotal / pricing.freeDeliveryAt) * 100)}%` }} /></div>
+            <span>{totals.delivery === 0 ? 'Delivery is free for this order' : `${money(pricing.freeDeliveryAt - totals.subtotal)} more for free delivery`}</span>
+            <div className="meter"><i style={{ width: `${Math.min(100, (totals.subtotal / pricing.freeDeliveryAt) * 100)}%` }} /></div>
           </div>
-          <form className="coupon-entry" onSubmit={applyCoupon}>
+          <form className="coupon" onSubmit={applyCoupon}>
             <input
               aria-label="Promo code"
-              placeholder="Got a promo code?"
+              placeholder="Promo code"
               value={code}
               maxLength={40}
               aria-invalid={Boolean(couponError)}
@@ -134,30 +164,22 @@ export default function CartDrawer({
             />
             <button type="submit">Apply</button>
           </form>
-          {couponError && <div className="coupon-error" role="alert">{couponError}</div>}
-          {coupon && <div className="coupon-success" role="status">{coupon.code} applied: {coupon.percentOff}% off</div>}
-          <div className="totals">
-            <div><span>Subtotal</span><span>{money(totals.subtotal)}</span></div>
-            <div><span>Delivery</span><span>{totals.delivery === 0 ? 'Free' : money(totals.delivery)}</span></div>
-            <div><span>Tax ({Math.round(pricing.taxRate * 100)}%)</span><span>{money(totals.tax)}</span></div>
-            {coupon && <div><span>Discount</span><span>−{money(totals.discount)}</span></div>}
-            <div className="total-line"><strong>Total</strong><strong>{money(totals.total)}</strong></div>
-          </div>
-          <button type="button" className="primary-button checkout-button" onClick={onCheckout}>
-            {token ? 'Continue to checkout' : 'Sign in to check out'} <Icon name="arrow" size={18} />
+          {couponError && <p className="form-error" role="alert">{couponError}</p>}
+          {coupon && <p className="form-success" role="status">{coupon.code} takes {coupon.percentOff}% off</p>}
+          {costs}
+          <button type="button" className="primary-button is-wide" onClick={onCheckout}>
+            {token ? 'Go to checkout' : 'Sign in to check out'} <Icon name="arrow" size={18} />
           </button>
         </div>
       </>
     );
   }
 
+  const title = checkout ? 'Delivery details' : 'Cart';
   return (
-    <Dialog label={checkout ? 'Delivery details' : 'Cart'} className="cart-drawer" onClose={onClose}>
-      <div className="drawer-header">
-        <h2>{checkout ? 'Delivery details' : 'Cart'} <span>({itemCount})</span></h2>
-        <button type="button" className="close-button" onClick={onClose} aria-label="Close cart"><Icon name="close" size={18} /></button>
-      </div>
-      {content}
+    <Dialog label={title} className="drawer" onClose={onClose}>
+      <DrawerHeader title={title} onClose={onClose} closeLabel="Close cart" />
+      <div className="drawer-body">{content}</div>
     </Dialog>
   );
 }

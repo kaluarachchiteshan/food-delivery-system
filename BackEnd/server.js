@@ -1,26 +1,29 @@
-require('dotenv').config()
+require('dotenv').config({ quiet: true })
 
 const mongoose = require('mongoose')
 const app = require('./app')
 const config = require('./lib/config')
+const events = require('./lib/events')
+const log = require('./lib/log')
 const { seedMenu } = require('./lib/seed')
 
 const RETRY_DELAY_MS = 5000
+const SHUTDOWN_LIMIT_MS = 7000
 
 // Mongoose reconnects on its own after the first connection; these logs show when.
-mongoose.connection.on('disconnected', () => console.warn('MongoDB disconnected'))
-mongoose.connection.on('reconnected', () => console.log('MongoDB reconnected'))
+mongoose.connection.on('disconnected', () => log.warn('MongoDB disconnected'))
+mongoose.connection.on('reconnected', () => log.info('MongoDB reconnected'))
 
 // mongoose does not retry a failed first connection on its own.
 const connectToDatabase = () => {
   mongoose.connect(config.mongoUri)
     .then(async () => {
-      console.log('Connected to MongoDB')
+      log.info('Connected to MongoDB')
       const seeded = await seedMenu()
-      console.log(`Menu ready: ${seeded.total} dishes (${seeded.inserted} added, ${seeded.updated} updated)`)
+      log.info(`Menu ready: ${seeded.total} dishes (${seeded.inserted} added, ${seeded.updated} updated)`)
     })
     .catch((error) => {
-      console.error(`MongoDB connection error: ${error.message}. Retrying in ${RETRY_DELAY_MS / 1000}s`)
+      log.error(`MongoDB connection error: ${error.message}. Retrying in ${RETRY_DELAY_MS / 1000}s`)
       setTimeout(connectToDatabase, RETRY_DELAY_MS)
     })
 }
@@ -28,14 +31,17 @@ const connectToDatabase = () => {
 connectToDatabase()
 
 const server = app.listen(config.port, '0.0.0.0', () => {
-  console.log(`Backend listening on port ${config.port}`)
+  log.info(`Backend listening on port ${config.port}`)
 })
 
 const shutdown = (signal) => {
-  console.log(`${signal} received, shutting down`)
+  log.info(`${signal} received, shutting down`)
   server.close(() => {
     mongoose.disconnect().finally(() => process.exit(0))
   })
+  events.closeAll()
+  // Docker kills the container after 10 seconds; do not wait that long for a slow request.
+  setTimeout(() => server.closeAllConnections(), SHUTDOWN_LIMIT_MS).unref()
 }
 
 process.on('SIGTERM', () => shutdown('SIGTERM'))

@@ -1,6 +1,6 @@
 # Crave Club: Food Delivery System
 
-A food ordering web app with a React frontend, a Node/Express API and MongoDB, packaged with Docker. Customers browse a menu served from the database, save addresses, place orders, follow them live, cancel or repeat them, and rate their food after delivery. Restaurant staff work from a live order board, change prices, mark dishes as sold out and read sales figures. Prices are in Sri Lankan rupees (LKR); no payment is collected.
+A food ordering web app with a React frontend, a Node/Express API and MongoDB, packaged with Docker. Customers pick a kitchen or search the whole menu, save addresses, place orders, follow them live, cancel or repeat them, and rate their food after delivery. Restaurant staff work from a live order board, change prices, mark dishes as sold out and read sales figures. Prices are in Sri Lankan rupees (LKR); no payment is collected.
 
 ## Run with Docker
 
@@ -39,7 +39,7 @@ docker compose --profile local-db up -d --build
 | `backend`  | Node 24 Alpine                         | Internal only      | REST API and live updates                  |
 | `database` | MongoDB 8.3 (`local-db` profile only)  | Internal only      | Optional local database                   |
 
-The frontend starts once the backend reports healthy, which requires a working database connection. On every start the backend loads the menu from `BackEnd/data/menu.js` into MongoDB, updating dishes that already exist.
+The frontend starts once the backend reports healthy, which requires a working database connection. The site has a home page and one page per restaurant (`/kitchen/<name>`), both built from the menu, so a new restaurant in the menu gets its page by itself. The first dish of each restaurant uses a photo from `FrontEnd/public/images`; the other photos load from Unsplash. On every start the backend loads the menu from `BackEnd/data/menu.js` into MongoDB, updating dishes that already exist.
 
 ### API
 

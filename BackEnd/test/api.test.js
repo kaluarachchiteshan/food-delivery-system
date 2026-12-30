@@ -13,6 +13,7 @@ test('API with a database', { skip: uri ? false : 'TEST_MONGO_URI is not set' },
   const Order = require('../models/Order')
   const User = require('../models/User')
   const Review = require('../models/Review')
+  const menu = require('../data/menu')
   const { seedMenu } = require('../lib/seed')
 
   await mongoose.connect(uri)
@@ -120,7 +121,7 @@ test('API with a database', { skip: uri ? false : 'TEST_MONGO_URI is not set' },
     assert.ok(!dishes.some((dish) => dish.id === 'double-smash'))
     assert.equal((await call('POST', '/api/orders', { token: customer, body: orderBody() })).status, 409)
     assert.equal((await set(true)).dish.available, true)
-    assert.equal((await call('GET', '/api/menu')).dishes.length, 8)
+    assert.equal((await call('GET', '/api/menu')).dishes.length, menu.length)
   })
 
   const deliver = async (token, extra) => {
@@ -152,6 +153,8 @@ test('API with a database', { skip: uri ? false : 'TEST_MONGO_URI is not set' },
     assert.equal((await dishOf()).reviewCount, 1)
     await seedMenu()
     assert.equal((await dishOf()).reviewCount, 1, 'reviews survive a restart')
+    const tiramisu = (await call('GET', '/api/menu')).dishes.find((dish) => dish.id === 'tiramisu')
+    assert.equal(tiramisu.rating, null, 'a dish nobody rated has no rating')
   })
 
   await t.test('staff price changes survive a restart and are what customers pay', async () => {

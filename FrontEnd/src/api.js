@@ -1,6 +1,6 @@
 // Every call to the backend goes through here. In Docker and on Azure the
 // API is on the same origin (Nginx forwards /api); in development Vite does.
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 export class ApiError extends Error {
   constructor(message, status) {

@@ -22,22 +22,26 @@ const readItems = (items) => {
   return { quantities }
 }
 
-const readDelivery = (delivery) => {
-  const value = {
-    name: text(delivery?.name),
-    address: text(delivery?.address),
-    phone: text(delivery?.phone),
-    note: text(delivery?.note),
-  }
+// Shared by checkout and the saved addresses.
+const readAddress = (input) => {
+  const value = { address: text(input?.address), phone: text(input?.phone) }
   const digits = value.phone.replace(/\D/g, '').length
-  if (!value.name || value.name.length > 80) return { error: 'Please enter the name for the delivery.' }
   if (value.address.length < 5 || value.address.length > 200) return { error: 'Please enter a full delivery address.' }
   if (!PHONE_PATTERN.test(value.phone) || digits < 7 || digits > 15) return { error: 'Please enter a valid phone number.' }
-  if (value.note.length > 300) return { error: 'Please keep the delivery note under 300 characters.' }
   return { value }
+}
+
+const readDelivery = (delivery) => {
+  const name = text(delivery?.name)
+  const note = text(delivery?.note)
+  if (!name || name.length > 80) return { error: 'Please enter the name for the delivery.' }
+  const { value, error } = readAddress(delivery)
+  if (error) return { error }
+  if (note.length > 300) return { error: 'Please keep the delivery note under 300 characters.' }
+  return { value: { name, ...value, note } }
 }
 
 // Optional id the browser makes up per checkout, so a retry cannot order twice.
 const readRequestId = (value) => (REQUEST_ID_PATTERN.test(text(value)) ? text(value) : undefined)
 
-module.exports = { MAX_QUANTITY, readItems, readDelivery, readRequestId, text }
+module.exports = { MAX_QUANTITY, readItems, readAddress, readDelivery, readRequestId, text }

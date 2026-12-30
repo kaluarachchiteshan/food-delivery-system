@@ -12,4 +12,8 @@ module.exports = {
   // The fallback is for local development only; production exits above without a secret.
   jwtSecret: process.env.JWT_SECRET || 'local-development-secret',
   jwtExpiresIn: '1d',
+  // Days in the staff report start at midnight here.
+  timeZone: 'Asia/Colombo',
+  // Node sets NODE_TEST_CONTEXT while tests run; request lines would hide their results.
+  logRequests: !process.env.NODE_TEST_CONTEXT,
 }

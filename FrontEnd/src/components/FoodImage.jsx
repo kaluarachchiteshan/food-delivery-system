@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Icon from './Icon';
 
 // Photographs for the current menu are part of the site, so it works even when
 // external image CDNs are unavailable. Other image ids are loaded from Unsplash.
@@ -24,7 +25,7 @@ const imageUrl = (id, width = 700) =>
 // Keeps the layout intact when the image CDN is unreachable (offline demos, locked-down networks).
 export default function FoodImage({ id, width, alt, ...props }) {
   const [status, setStatus] = useState('loading');
-  if (status === 'failed') return <div className="image-fallback" role="img" aria-label={alt}>🍽️</div>;
+  if (status === 'failed') return <div className="image-fallback" role="img" aria-label={alt}><Icon name="pot" size={34} /></div>;
   return (
     <img
       src={imageUrl(id, width)}

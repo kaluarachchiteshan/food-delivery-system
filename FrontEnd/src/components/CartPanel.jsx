@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react';
 import { api } from '../api';
 import { PAYMENT_NOTE, money } from '../lib/format';
-import Dialog from './Dialog';
-import DrawerHeader from './DrawerHeader';
 import FoodImage from './FoodImage';
 import Icon from './Icon';
 import Quantity from './Quantity';
@@ -10,20 +8,23 @@ import Quantity from './Quantity';
 const newRequestId = () => window.crypto?.randomUUID?.()
   ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-export default function CartDrawer({
-  items, itemCount, totals, pricing, menuStatus, coupon, user, token, checkout,
-  onCheckout, onBack, onClose, onBrowse, onChange, onRetryMenu, onCoupon, onOrdered, onSignedOut, onDishesChanged,
+// The cart and checkout, shown in a drawer or beside the page (see App).
+export default function CartPanel({
+  items, itemCount, totals, pricing, menuStatus, coupon, user, place, token, checkout,
+  onCheckout, onBack, onBrowse, onChange, onRetryMenu, onCoupon, onOrdered, onSignedOut, onDishesChanged,
 }) {
-  const [code, setCode] = useState(coupon?.code ?? '');
+  const [code, setCode] = useState('');
   const [couponError, setCouponError] = useState('');
   const [error, setError] = useState('');
   const [placing, setPlacing] = useState(false);
-  const [delivery, setDelivery] = useState({
-    name: user?.name || '',
-    address: user?.lastDelivery?.address || '',
-    phone: user?.lastDelivery?.phone || '',
-    note: '',
-  });
+  // What the customer typed; until then, the place chosen in the header.
+  const [typed, setDelivery] = useState({});
+  const delivery = {
+    name: typed.name ?? user?.name ?? '',
+    address: typed.address ?? place?.address ?? '',
+    phone: typed.phone ?? place?.phone ?? '',
+    note: typed.note ?? '',
+  };
   const field = (name) => ({
     name,
     value: delivery[name],
@@ -60,6 +61,9 @@ export default function CartDrawer({
     setError('');
     try {
       const data = await api('/api/orders', { method: 'POST', token, body: { ...body, requestId: lastRequest.current.id } });
+      setPlacing(false);
+      setDelivery({});
+      setCode('');
       onOrdered(data.order);
     } catch (failure) {
       setPlacing(false);
@@ -97,8 +101,8 @@ export default function CartDrawer({
       <div className="empty">
         <span className="empty-plate"><Icon name="bag" size={38} /></span>
         <h3>Your cart is empty</h3>
-        <p>Add a dish from the menu and it will wait for you here.</p>
-        <button type="button" className="primary-button" onClick={onBrowse}>See the menu</button>
+        <p>Dishes you add will wait for you here.</p>
+        {onBrowse && <button type="button" className="primary-button" onClick={onBrowse}>Find something to eat</button>}
       </div>
     );
   } else if (checkout) {
@@ -108,13 +112,13 @@ export default function CartDrawer({
         <button className="link-button" type="button" onClick={onBack}><Icon name="back" size={17} />Back to cart</button>
         {saved.length > 0 && (
           <div className="address-picks" role="group" aria-label="Saved addresses">
-            {saved.map((place) => (
+            {saved.map((option) => (
               <button
-                key={place.id}
+                key={option.id}
                 type="button"
-                aria-pressed={delivery.address === place.address && delivery.phone === place.phone}
-                onClick={() => setDelivery((current) => ({ ...current, address: place.address, phone: place.phone }))}
-              ><Icon name="pin" size={16} />{place.label}</button>
+                aria-pressed={delivery.address === option.address && delivery.phone === option.phone}
+                onClick={() => setDelivery((current) => ({ ...current, address: option.address, phone: option.phone }))}
+              ><Icon name="pin" size={16} />{option.label}</button>
             ))}
           </div>
         )}
@@ -157,7 +161,7 @@ export default function CartDrawer({
             <input
               aria-label="Promo code"
               placeholder="Promo code"
-              value={code}
+              value={coupon?.code ?? code}
               maxLength={40}
               aria-invalid={Boolean(couponError)}
               onChange={(event) => { setCode(event.target.value); setCouponError(''); onCoupon(null); }}
@@ -175,11 +179,5 @@ export default function CartDrawer({
     );
   }
 
-  const title = checkout ? 'Delivery details' : 'Cart';
-  return (
-    <Dialog label={title} className="drawer" onClose={onClose}>
-      <DrawerHeader title={title} onClose={onClose} closeLabel="Close cart" />
-      <div className="drawer-body">{content}</div>
-    </Dialog>
-  );
+  return content;
 }

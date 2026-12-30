@@ -42,13 +42,16 @@ dishSchema.methods.current = function current() {
 
 // The shape the frontend receives: the slug is the public id.
 dishSchema.methods.toPublic = function toPublic() {
-  const rating = ((this.rating ?? 0) * RATING_WEIGHT + this.reviewTotal) / (RATING_WEIGHT + this.reviewCount);
+  // A dish the kitchen has not rated is new until its first review.
+  const weight = this.rating == null ? 0 : RATING_WEIGHT;
+  const votes = weight + this.reviewCount;
+  const rating = votes ? ((this.rating ?? 0) * weight + this.reviewTotal) / votes : null;
   return {
     id: this.slug,
     ...this.current(),
     restaurant: this.restaurant,
     category: this.category,
-    rating: Math.round(rating * 10) / 10,
+    rating: rating === null ? null : Math.round(rating * 10) / 10,
     reviewCount: this.reviewCount,
     time: this.time,
     tag: this.tag,

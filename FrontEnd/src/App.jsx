@@ -2,26 +2,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import AccountDrawer from './components/AccountDrawer';
 import Auth from './components/Auth';
-import CartDrawer from './components/CartDrawer';
+import BottomNav from './components/BottomNav';
+import Brand from './components/Brand';
+import CartPanel from './components/CartPanel';
 import Dialog from './components/Dialog';
 import DishDialog from './components/DishDialog';
+import DrawerHeader from './components/DrawerHeader';
 import FoodImage from './components/FoodImage';
 import Header from './components/Header';
-import { Footer, Hero, HowItWorks, Kitchens, Offers, OrderTracker } from './components/HomeSections';
+import HomePage from './components/HomePage';
 import Icon from './components/Icon';
-import Menu from './components/Menu';
+import KitchenPage from './components/KitchenPage';
 import OrderProgress from './components/OrderProgress';
+import OrderTracker from './components/OrderTracker';
 import OrdersDrawer from './components/OrdersDrawer';
 import StaffDrawer from './components/StaffDrawer';
 import { changeLine, estimateTotals, readCart, saveCart } from './lib/cart';
 import { PAYMENT_NOTE, STATUS_LABELS, clockTime, firstName, isOpen, money, plural } from './lib/format';
-import { ALL, DEFAULT_PRICING, listKitchens } from './lib/menu';
+import { DEFAULT_PRICING, listKitchens } from './lib/menu';
+import { navigate, usePath } from './lib/router';
 import { forget, readStored, readText, store, storeText } from './lib/storage';
 import { useLiveData } from './lib/useLiveData';
 import { useLiveEvents } from './lib/useLiveEvents';
+import { useMediaQuery } from './lib/useMediaQuery';
 import './App.css';
 
-const NO_FILTERS = { category: ALL, kitchen: '', search: '' };
+const NO_FILTERS = { category: '', search: '' };
+// From this width the cart stays open beside the page.
+const WIDE = '(min-width: 1180px)';
 
 const prefersDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 
@@ -30,9 +38,9 @@ const readFavorites = () => {
   return Array.isArray(saved) ? saved : [];
 };
 
-const scrollToMenu = () => document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
-
 function App() {
+  const path = usePath();
+  const isWide = useMediaQuery(WIDE);
   const searchInputRef = useRef(null);
   const toastTimer = useRef(null);
   const lastStatuses = useRef(null);
@@ -43,8 +51,11 @@ function App() {
   const [menu, setMenu] = useState({ status: 'loading', dishes: [], pricing: DEFAULT_PRICING, error: '' });
   const [filters, setFilters] = useState(NO_FILTERS);
   const [coupon, setCoupon] = useState(null);
-  // One layer at a time: null, 'dish', 'cart', 'checkout', 'auth', 'confirmed', 'orders', 'account' or 'staff'.
-  const [layer, setLayer] = useState(null);
+  // One layer at a time: null, 'dish', 'cart', 'auth', 'confirmed', 'orders', 'account' or 'staff'.
+  const [openLayer, setLayer] = useState(null);
+  const layer = isWide && openLayer === 'cart' ? null : openLayer;
+  const [checkout, setCheckout] = useState(false);
+  const [placeId, setPlaceId] = useState(() => readText('crave-place'));
   const [openDishId, setOpenDishId] = useState(null);
   const [authMode, setAuthMode] = useState('login');
   const [resumeCheckout, setResumeCheckout] = useState(false);
@@ -126,6 +137,7 @@ function App() {
   const signOut = useCallback((message, tone) => {
     forget('token', 'user');
     lastStatuses.current = null;
+    setCheckout(false);
     setToken(null);
     setUser(null);
     setLayer(null);
@@ -168,6 +180,14 @@ function App() {
     if (moved) notify(`Order #${moved.orderNumber}: ${STATUS_LABELS[moved.status].toLowerCase()}`);
   }, [orders.data, notify]);
 
+  // Where to deliver: the chosen saved address, or else the last one used.
+  const place = user?.addresses?.find((address) => address.id === placeId)
+    ?? (user?.lastDelivery?.address ? user.lastDelivery : user?.addresses?.[0]);
+  const choosePlace = (id) => {
+    setPlaceId(id);
+    storeText('crave-place', id);
+  };
+
   const { dishes, pricing } = menu;
   const kitchens = useMemo(() => listKitchens(dishes), [dishes]);
   const quantities = useMemo(() => new Map(cart.map((line) => [line.id, line.quantity])), [cart]);
@@ -175,11 +195,30 @@ function App() {
     const byId = new Map(dishes.map((dish) => [dish.id, dish]));
     return cart.filter((line) => byId.has(line.id)).map((line) => ({ ...byId.get(line.id), quantity: line.quantity }));
   }, [cart, dishes]);
+  const recentDishes = useMemo(() => {
+    const ids = new Set(orders.data?.orders.flatMap((order) => order.items.map((item) => item.dish)));
+    return [...ids].map((id) => dishes.find((dish) => dish.id === id)).filter(Boolean).slice(0, 10);
+  }, [orders.data, dishes]);
   const totals = estimateTotals(cartItems, pricing, coupon);
   const itemCount = cart.reduce((count, line) => count + line.quantity, 0);
   const openDish = dishes.find((dish) => dish.id === openDishId);
 
-  const changeFilters = useCallback((next) => setFilters((current) => ({ ...current, ...next })), []);
+  const isHome = !path.startsWith('/kitchen/');
+  const kitchen = isHome ? null : kitchens.find((item) => item.path === path);
+  useEffect(() => {
+    document.title = kitchen ? `${kitchen.name} – Crave Club` : 'Crave Club – Food delivery';
+  }, [kitchen]);
+
+  const search = (text) => {
+    setFilters({ category: '', search: text });
+    // Results are on the home page.
+    if (text && !isHome) navigate('/');
+  };
+  const goHome = () => {
+    setFilters(NO_FILTERS);
+    closeLayer();
+    navigate('/');
+  };
   const changeQuantity = (id, amount) => updateCart(changeLine(cart, id, amount));
 
   const addToCart = (dish, quantity = 1) => {
@@ -210,7 +249,9 @@ function App() {
     rememberToken(newToken);
     rememberUser(loggedInUser);
     // Signing in from checkout returns the customer to it.
-    setLayer(resumeCheckout && cart.length ? 'checkout' : null);
+    const resumes = resumeCheckout && cart.length > 0;
+    setCheckout(resumes);
+    setLayer(resumes ? 'cart' : null);
     setResumeCheckout(false);
     notify(`${isNew ? 'Welcome' : 'Welcome back'}, ${firstName(loggedInUser.name)}!`);
   };
@@ -232,6 +273,7 @@ function App() {
 
   const handleOrdered = (placed) => {
     setPlacedOrder(placed);
+    setCheckout(false);
     setLayer('confirmed');
     updateCart([]);
     setCoupon(null);
@@ -245,67 +287,108 @@ function App() {
       notify('These dishes are not on the menu right now', 'error');
       return;
     }
+    setCheckout(false);
     updateCart(available.reduce((lines, item) => changeLine(lines, item.dish, item.quantity), cart));
     setLayer('cart');
     if (available.length < past.items.length) notify('Some dishes are not on the menu right now', 'error');
     else notify('Added to your cart');
   };
 
-  const browseMenu = () => {
-    closeLayer();
-    scrollToMenu();
-  };
-
-  const chooseKitchen = (name) => {
-    const isSelected = filters.kitchen === name;
-    setFilters({ ...NO_FILTERS, kitchen: isSelected ? '' : name });
-    if (!isSelected) scrollToMenu();
-  };
-
   // The confirmation keeps following the order while it is open.
   const confirmed = orders.data?.orders.find((order) => order.id === placedOrder?.id) ?? placedOrder;
-  const showCartBar = itemCount > 0 && !layer;
+  const showCartBar = itemCount > 0 && !layer && !isWide;
+  const actions = { quantities, favorites, onOpen: showDish, onAdd: addToCart, onFavorite: toggleFavorite };
+  const cartTitle = checkout ? 'Delivery details' : 'Your cart';
+  const cartPanel = (
+    <CartPanel
+      key={user?.id ?? 'guest'}
+      items={cartItems}
+      itemCount={itemCount}
+      totals={totals}
+      pricing={pricing}
+      menuStatus={menu.status}
+      coupon={coupon}
+      user={user}
+      place={place}
+      token={token}
+      checkout={checkout}
+      onCheckout={() => (token ? setCheckout(true) : signInToCheckout())}
+      onBack={() => setCheckout(false)}
+      onBrowse={isWide ? undefined : goHome}
+      onChange={changeQuantity}
+      onRetryMenu={loadMenu}
+      onCoupon={setCoupon}
+      onOrdered={handleOrdered}
+      onSignedOut={(message) => { sessionEnded(message); signInToCheckout(); }}
+      onDishesChanged={loadMenu}
+    />
+  );
 
   return (
-    <div className={showCartBar ? 'has-cart-bar' : ''}>
-      <a className="skip-link" href="#menu">Skip to the menu</a>
+    <div className={`app ${showCartBar ? 'has-cart-bar' : ''}`}>
+      <a className="skip-link" href="#content">Skip to the food</a>
       <Header
         user={user}
+        place={place}
+        search={filters.search}
+        searchRef={searchInputRef}
         itemCount={itemCount}
+        showCart={!isWide}
         isDark={isDark}
+        onSearch={search}
+        onPlace={choosePlace}
         onToggleTheme={toggleTheme}
         onSignIn={openSignIn}
         onSignOut={() => signOut('You are signed out')}
         onOpen={setLayer}
+        onCart={() => setLayer('cart')}
       />
+      {token && activeOrder && <OrderTracker order={activeOrder} onOpen={() => setLayer('orders')} />}
 
-      <main id="top">
-        {token && activeOrder && <OrderTracker order={activeOrder} onOpen={() => setLayer('orders')} />}
-        <Hero onBrowse={() => { setFilters(NO_FILTERS); scrollToMenu(); }} onSurprise={surprise} canSurprise={dishes.length > 0} />
-        <Offers pricing={pricing} isApplied={coupon?.code === 'CRAVE10'} onApply={applyOffer} />
-        <Menu
-          menu={menu}
-          filters={filters}
-          onFilters={changeFilters}
-          searchRef={searchInputRef}
-          favorites={favorites}
-          quantities={quantities}
-          onRetry={loadMenu}
-          onOpen={showDish}
-          onAdd={addToCart}
-          onChange={changeQuantity}
-          onFavorite={toggleFavorite}
-        />
-        {kitchens.length > 0 && <Kitchens kitchens={kitchens} selected={filters.kitchen} onChoose={chooseKitchen} />}
-        <HowItWorks />
-      </main>
-      <Footer onOpenCart={() => setLayer('cart')} />
+      <div className="layout">
+        <div className="layout-main">
+          <main id="content" className="page">
+            {isHome ? (
+              <HomePage
+                menu={menu}
+                kitchens={kitchens}
+                filters={filters}
+                onFilters={setFilters}
+                recentDishes={recentDishes}
+                isOfferApplied={coupon?.code === 'CRAVE10'}
+                onOffer={applyOffer}
+                onSurprise={surprise}
+                onRetry={loadMenu}
+                actions={actions}
+              />
+            ) : <KitchenPage kitchen={kitchen} menu={menu} onRetry={loadMenu} actions={actions} />}
+          </main>
+          <footer className="site-footer page">
+            <Brand />
+            <small>© {new Date().getFullYear()} Crave Club. {PAYMENT_NOTE}</small>
+          </footer>
+        </div>
+        {isWide && (
+          <aside className="cart-side" aria-label={cartTitle}>
+            <h2>{cartTitle}</h2>
+            <div className="cart-panel">{cartPanel}</div>
+          </aside>
+        )}
+      </div>
 
       {showCartBar && (
         <button type="button" className="cart-bar" onClick={() => setLayer('cart')}>
           <b>{itemCount}</b><span>View cart</span><strong>{money(totals.subtotal)}</strong>
         </button>
       )}
+      <BottomNav
+        isHome={isHome && !layer}
+        hasOrder={Boolean(token && activeOrder)}
+        onHome={goHome}
+        onSearch={() => { window.scrollTo({ top: 0 }); searchInputRef.current?.focus(); }}
+        onOrders={() => (token ? setLayer('orders') : openSignIn())}
+        onAccount={() => (token ? setLayer('account') : openSignIn())}
+      />
 
       {toast && (
         <div className={`toast is-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
@@ -324,28 +407,11 @@ function App() {
         />
       )}
 
-      {(layer === 'cart' || layer === 'checkout') && (
-        <CartDrawer
-          items={cartItems}
-          itemCount={itemCount}
-          totals={totals}
-          pricing={pricing}
-          menuStatus={menu.status}
-          coupon={coupon}
-          user={user}
-          token={token}
-          checkout={layer === 'checkout'}
-          onCheckout={() => (token ? setLayer('checkout') : signInToCheckout())}
-          onBack={() => setLayer('cart')}
-          onClose={closeLayer}
-          onBrowse={browseMenu}
-          onChange={changeQuantity}
-          onRetryMenu={loadMenu}
-          onCoupon={setCoupon}
-          onOrdered={handleOrdered}
-          onSignedOut={(message) => { sessionEnded(message); signInToCheckout(); }}
-          onDishesChanged={loadMenu}
-        />
+      {layer === 'cart' && (
+        <Dialog label={cartTitle} className="drawer" onClose={closeLayer}>
+          <DrawerHeader title={cartTitle} onClose={closeLayer} closeLabel="Close cart" />
+          <div className="drawer-body cart-panel">{cartPanel}</div>
+        </Dialog>
       )}
 
       {layer === 'auth' && (
@@ -376,7 +442,7 @@ function App() {
           orders={orders}
           token={token}
           onClose={closeLayer}
-          onBrowse={browseMenu}
+          onBrowse={goHome}
           onReorder={reorder}
           onSignedOut={sessionEnded}
           notify={notify}

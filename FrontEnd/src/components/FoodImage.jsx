@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import Icon from './Icon';
 
-// Photographs for the current menu are part of the site, so it works even when
-// external image CDNs are unavailable. Other image ids are loaded from Unsplash.
+// The first dish of every kitchen, the banners and the sign-in photo are part
+// of the site. Other image ids are loaded from Unsplash.
 const LOCAL_IMAGES = {
   'photo-1574071318508-1cdbab80d002': 'hero-pizza.webp',
   'crave-evening-table': 'evening-pizza-table.webp',

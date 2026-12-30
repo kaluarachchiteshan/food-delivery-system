@@ -1,7 +1,8 @@
 import Icon from './Icon';
 
-// "4.8 (12)": the rating, and how many customers have reviewed the dish.
+// "4.8 (12)": the rating, and how many customers have reviewed it. Nobody yet: "New".
 export function Rating({ value, count = 0 }) {
+  if (value === null) return <span className="rating is-new">New</span>;
   return (
     <span className="rating">
       <Icon name="star" size={15} filled />

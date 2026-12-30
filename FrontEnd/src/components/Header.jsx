@@ -1,46 +1,69 @@
-import { useEffect, useRef, useState } from 'react';
 import { firstName, plural } from '../lib/format';
+import { usePopover } from '../lib/usePopover';
 import Brand from './Brand';
 import Icon from './Icon';
 
-export default function Header({ user, itemCount, isDark, onToggleTheme, onSignIn, onSignOut, onOpen }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menu = useRef(null);
+function DeliverTo({ user, place, onPlace, onSignIn, onManage }) {
+  const { ref, isOpen, toggle, choose } = usePopover();
+  const addresses = user?.addresses ?? [];
+  return (
+    <div className="popover deliver" ref={ref}>
+      <button type="button" className="deliver-button" onClick={user ? toggle : onSignIn} aria-expanded={user ? isOpen : undefined}>
+        <Icon name="pin" />
+        <span><small>Deliver to</small><strong>{place ? place.label ?? place.address : 'Add your address'}</strong></span>
+        <Icon name="down" size={16} />
+      </button>
+      {isOpen && (
+        <div className="popover-panel is-left">
+          {addresses.map((option) => (
+            <button key={option.id} type="button" aria-pressed={place?.id === option.id} onClick={choose(() => onPlace(option.id))}>
+              <Icon name={place?.id === option.id ? 'check' : 'pin'} size={18} />
+              <span><strong>{option.label}</strong><small>{option.address}</small></span>
+            </button>
+          ))}
+          <button type="button" onClick={choose(onManage)}><Icon name={addresses.length ? 'pencil' : 'plus'} size={18} />{addresses.length ? 'Manage addresses' : 'Save an address'}</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
-  useEffect(() => {
-    if (!menuOpen) return undefined;
-    const closeOutside = (event) => { if (!menu.current?.contains(event.target)) setMenuOpen(false); };
-    const closeOnEscape = (event) => { if (event.key === 'Escape') setMenuOpen(false); };
-    document.addEventListener('mousedown', closeOutside);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('mousedown', closeOutside);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [menuOpen]);
-
-  const choose = (action) => () => { setMenuOpen(false); action(); };
-
+export default function Header({
+  user, place, search, searchRef, itemCount, showCart, isDark,
+  onSearch, onPlace, onToggleTheme, onSignIn, onSignOut, onOpen, onCart,
+}) {
+  const { ref, isOpen, toggle, choose } = usePopover();
   return (
     <header className="site-header">
       <div className="header-inner page">
         <Brand />
-        <nav className="header-links" aria-label="Main navigation">
-          <a href="#menu">Menu</a>
-          <a href="#kitchens">Kitchens</a>
-          <a href="#how-it-works">How it works</a>
-        </nav>
+        <DeliverTo user={user} place={place} onPlace={onPlace} onSignIn={onSignIn} onManage={() => onOpen('account')} />
+        <div className="search" role="search">
+          <Icon name="search" />
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="Search dishes and kitchens"
+            placeholder="Search dishes and kitchens"
+            maxLength={60}
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+          />
+          {search
+            ? <button type="button" onClick={() => { onSearch(''); searchRef.current?.focus(); }} aria-label="Clear search"><Icon name="close" size={16} /></button>
+            : <kbd>Ctrl K</kbd>}
+        </div>
         <div className="header-actions">
-          <button type="button" className="header-icon" onClick={onToggleTheme} aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
+          <button type="button" className="round-button is-plain" onClick={onToggleTheme} aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}>
             <Icon name={isDark ? 'sun' : 'moon'} />
           </button>
           {user ? (
-            <div className="user-menu" ref={menu}>
-              <button type="button" className="header-button" onClick={() => setMenuOpen((open) => !open)} aria-label={`Account: ${user.name}`} aria-expanded={menuOpen}>
+            <div className="popover" ref={ref}>
+              <button type="button" className="header-button" onClick={toggle} aria-label={`Account: ${user.name}`} aria-expanded={isOpen}>
                 <Icon name="user" /><span className="hide-small">{firstName(user.name)}</span>
               </button>
-              {menuOpen && (
-                <div className="user-dropdown">
+              {isOpen && (
+                <div className="popover-panel">
                   <p><strong>{user.name}</strong><small>{user.email}</small></p>
                   <button type="button" onClick={choose(() => onOpen('orders'))}><Icon name="receipt" size={18} />Your orders</button>
                   <button type="button" onClick={choose(() => onOpen('account'))}><Icon name="user" size={18} />Your account</button>
@@ -49,13 +72,12 @@ export default function Header({ user, itemCount, isDark, onToggleTheme, onSignI
                 </div>
               )}
             </div>
-          ) : (
-            <button type="button" className="header-button" onClick={onSignIn}>Log in</button>
+          ) : <button type="button" className="header-button" onClick={onSignIn}>Log in</button>}
+          {showCart && (
+            <button type="button" className="cart-button" onClick={onCart} aria-label={`Open cart, ${plural(itemCount, 'item')}`}>
+              <Icon name="bag" />{itemCount > 0 && <b key={itemCount}>{itemCount}</b>}
+            </button>
           )}
-          <button type="button" className="cart-button" onClick={() => onOpen('cart')} aria-label={`Open cart, ${plural(itemCount, 'item')}`}>
-            <Icon name="bag" /><span className="hide-small">Cart</span>
-            {itemCount > 0 && <b key={itemCount}>{itemCount}</b>}
-          </button>
         </div>
       </div>
     </header>

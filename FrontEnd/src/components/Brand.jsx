@@ -1,6 +1,8 @@
+import { Link } from '../lib/router';
+
 export default function Brand() {
   return (
-    <a className="brand" href="#top" aria-label="Crave Club home">
+    <Link className="brand" to="/" aria-label="Crave Club home">
       <svg className="brand-mark" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
         <mask id="brand-bite">
           <rect width="40" height="40" fill="#fff" />
@@ -10,6 +12,6 @@ export default function Brand() {
         <circle cx="19" cy="21" r="17" fill="currentColor" mask="url(#brand-bite)" />
       </svg>
       Crave Club
-    </a>
+    </Link>
   );
 }

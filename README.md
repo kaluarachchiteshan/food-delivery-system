@@ -66,6 +66,17 @@ The browser calls the API on the same origin (`/api`); Nginx forwards it to the 
 | `PATCH /api/staff/orders/:id` | staff | Moves an order to its next `status` |
 | `GET /api/staff/dishes` | staff | The whole menu, including sold-out dishes |
 | `PATCH /api/staff/dishes/:slug` | staff | Changes `available`, `name`, `description` or `price` |
+| `GET /api/staff/shops` | staff | Registered shops, new ones first |
+| `PATCH /api/staff/shops/:id` | staff | `status`: `approved`, or `rejected` with a `reason`. A rejected shop's dishes leave the menu |
+| `GET /api/shop` | yes | The account's own shop, or `null` |
+| `POST /api/shop` | yes | Registers a shop: `name`, `address`, `phone`. Sends it again after a rejection |
+| `PATCH /api/shop` | yes | Changes `address` and `phone` |
+| `GET`, `POST /api/shop/dishes` | approved shop | The shop's dishes; posts one: `name`, `description`, `price`, `category`, `time` |
+| `PATCH`, `DELETE /api/shop/dishes/:slug` | approved shop | Changes or deletes one of its own dishes |
+| `PUT /api/shop/dishes/:slug/photo` | approved shop | The photo itself as the body: JPEG, PNG or WebP, at most 600 KB |
+| `GET /api/shop/orders` | approved shop | Orders with its dishes, without the customer's address or phone number |
+| `PATCH /api/shop/orders/:id` | approved shop | Its part of an order: `preparing`, then `ready` |
+| `GET /api/photos/:id` | no | A dish photo |
 | `GET /api/staff/report?days=7` | staff | Sales per day, best sellers and delivery time for 7 or 30 days |
 
 Send the token as `Authorization: Bearer <token>`. Order totals are always recalculated on the server from database prices. Requests are limited per address, and sign-in, sign-up and ordering more strictly.
@@ -73,6 +84,14 @@ Send the token as `Authorization: Bearer <token>`. Order totals are always recal
 The backend logs one JSON line per request. Each answer has an `X-Request-Id` header, and a server error also returns it as `requestId`, so the matching log line is easy to find.
 
 An order goes `placed` → `preparing` → `on_the_way` → `delivered`. It can be `cancelled` by the customer while it is `placed`, and by staff until it is on the way.
+
+### Shops
+
+1. Anyone with an account opens **Your shop** in the account menu (or **Sell on Crave Club** at the bottom of the page) and registers a shop.
+2. Staff approve or reject it in **Kitchen desk** → **Shops**.
+3. The owner of an approved shop posts dishes with photos, and sees orders for them. Staff can suspend a shop at any time.
+
+One order can hold dishes from several kitchens. Each shop sees only its own dishes and marks them `preparing` and `ready`; staff collect and deliver the whole order. The first shop to start also moves the order to `preparing`. Photos are made smaller in the browser and stored in MongoDB.
 
 ### Staff accounts
 

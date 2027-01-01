@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { STATUS_LABELS, clockTime, dateTime, money, plural } from '../lib/format';
 import { useLiveData } from '../lib/useLiveData';
+import AvailableSwitch from './AvailableSwitch';
 import ConfirmButton from './ConfirmButton';
 import Dialog from './Dialog';
 import DrawerHeader from './DrawerHeader';
@@ -9,8 +10,10 @@ import FoodImage from './FoodImage';
 import Icon from './Icon';
 import LoadState from './LoadState';
 import SalesReport from './SalesReport';
+import StaffShops from './StaffShops';
 
 const COLUMNS = { placed: 'New', preparing: 'Preparing', on_the_way: 'On the way' };
+const SHOP_LABELS = { waiting: 'not started', preparing: 'preparing', ready: 'ready' };
 const STEP_ACTIONS = { preparing: 'Start preparing', on_the_way: 'Send out', delivered: 'Delivered' };
 
 function Ticket({ order, onMove }) {
@@ -28,6 +31,9 @@ function Ticket({ order, onMove }) {
       <ul className="ticket-items">
         {order.items.map((item) => <li key={item.dish}><b>{item.quantity}×</b><span>{item.name}<small>{item.restaurant}</small></span></li>)}
       </ul>
+      {order.shops.length > 0 && ['placed', 'preparing'].includes(order.status) && (
+        <p className="small">{order.shops.map((shop) => `${shop.name}: ${SHOP_LABELS[shop.status]}`).join(', ')}</p>
+      )}
       {order.delivery.note && <p className="ticket-note">{order.delivery.note}</p>}
       <p className="ticket-to">
         {order.delivery.name} · <a href={`tel:${order.delivery.phone.replace(/[^\d+]/g, '')}`}>{order.delivery.phone}</a><br />{order.delivery.address}
@@ -161,15 +167,7 @@ function StaffMenu({ token, onSignedOut, notify }) {
               <FoodImage id={dish.image} width={120} alt="" />
               <span><strong>{dish.name}</strong><small>{dish.restaurant} · {money(dish.price)}</small></span>
               <button type="button" className="quiet-button" onClick={() => setEditing(editing === dish.id ? '' : dish.id)} aria-expanded={editing === dish.id} aria-label={`Edit ${dish.name}`}><Icon name="pencil" size={16} />Edit</button>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={dish.available}
-                aria-label={`${dish.name} available`}
-                className="switch"
-                disabled={saving === dish.id}
-                onClick={() => toggle(dish)}
-              ><i />{dish.available ? 'Available' : 'Sold out'}</button>
+              <AvailableSwitch dish={dish} disabled={saving === dish.id} onToggle={toggle} />
             </div>
             {editing === dish.id && <DishEditor dish={dish} onSave={save} onDone={() => setEditing('')} />}
           </li>
@@ -182,6 +180,7 @@ function StaffMenu({ token, onSignedOut, notify }) {
 const TABS = {
   orders: { label: 'Orders', Panel: StaffOrders },
   menu: { label: 'Menu', Panel: StaffMenu },
+  shops: { label: 'Shops', Panel: StaffShops },
   report: { label: 'Sales', Panel: SalesReport },
 };
 

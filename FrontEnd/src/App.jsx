@@ -16,6 +16,7 @@ import KitchenPage from './components/KitchenPage';
 import OrderProgress from './components/OrderProgress';
 import OrderTracker from './components/OrderTracker';
 import OrdersDrawer from './components/OrdersDrawer';
+import ShopDrawer from './components/ShopDrawer';
 import StaffDrawer from './components/StaffDrawer';
 import { changeLine, estimateTotals, readCart, saveCart } from './lib/cart';
 import { PAYMENT_NOTE, STATUS_LABELS, clockTime, firstName, isOpen, money, plural } from './lib/format';
@@ -51,7 +52,7 @@ function App() {
   const [menu, setMenu] = useState({ status: 'loading', dishes: [], pricing: DEFAULT_PRICING, error: '' });
   const [filters, setFilters] = useState(NO_FILTERS);
   const [coupon, setCoupon] = useState(null);
-  // One layer at a time: null, 'dish', 'cart', 'auth', 'confirmed', 'orders', 'account' or 'staff'.
+  // One layer at a time: null, 'dish', 'cart', 'auth', 'confirmed', 'orders', 'account', 'shop' or 'staff'.
   const [openLayer, setLayer] = useState(null);
   const layer = isWide && openLayer === 'cart' ? null : openLayer;
   const [checkout, setCheckout] = useState(false);
@@ -59,6 +60,7 @@ function App() {
   const [openDishId, setOpenDishId] = useState(null);
   const [authMode, setAuthMode] = useState('login');
   const [resumeCheckout, setResumeCheckout] = useState(false);
+  const [resumeShop, setResumeShop] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
   const [toast, setToast] = useState(null);
   const [theme, setTheme] = useState(() => {
@@ -88,6 +90,7 @@ function App() {
   const closeLayer = useCallback(() => {
     setLayer(null);
     setResumeCheckout(false);
+    setResumeShop(false);
   }, []);
 
   useEffect(() => {
@@ -251,14 +254,21 @@ function App() {
     // Signing in from checkout returns the customer to it.
     const resumes = resumeCheckout && cart.length > 0;
     setCheckout(resumes);
-    setLayer(resumes ? 'cart' : null);
+    setLayer(resumes ? 'cart' : resumeShop ? 'shop' : null);
     setResumeCheckout(false);
+    setResumeShop(false);
     notify(`${isNew ? 'Welcome' : 'Welcome back'}, ${firstName(loggedInUser.name)}!`);
   };
 
   const signInToCheckout = () => {
     setResumeCheckout(true);
     openSignIn();
+  };
+
+  const openShop = () => {
+    if (token) return setLayer('shop');
+    setResumeShop(true);
+    return openSignIn();
   };
 
   const applyOffer = async () => {
@@ -365,6 +375,7 @@ function App() {
           </main>
           <footer className="site-footer page">
             <Brand />
+            <button type="button" className="link-button" onClick={openShop}><Icon name="shop" size={18} />Sell on Crave Club</button>
             <small>© {new Date().getFullYear()} Crave Club. {PAYMENT_NOTE}</small>
           </footer>
         </div>
@@ -456,6 +467,15 @@ function App() {
           onClose={closeLayer}
           onUser={rememberUser}
           onToken={rememberToken}
+          onSignedOut={sessionEnded}
+          notify={notify}
+        />
+      )}
+
+      {layer === 'shop' && token && (
+        <ShopDrawer
+          token={token}
+          onClose={closeLayer}
           onSignedOut={sessionEnded}
           notify={notify}
         />

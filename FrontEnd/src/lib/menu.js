@@ -4,7 +4,7 @@ export const SAVED = 'Saved';
 export const DEFAULT_PRICING = { freeDeliveryAt: 10500, deliveryFee: 897, taxRate: 0.08 };
 
 // Preferred order; a category that is new on the menu is added after these.
-const CATEGORY_ORDER = ['Pizza', 'Burgers', 'Pasta', 'Comfort food', 'Healthy', 'Breakfast', 'Sides', 'Desserts', 'Drinks'];
+const CATEGORY_ORDER = ['Rice & curry', 'Pizza', 'Burgers', 'Pasta', 'Comfort food', 'Healthy', 'Breakfast', 'Sides', 'Desserts', 'Drinks'];
 
 const minutes = (item) => Number.parseInt(item.time, 10) || Infinity;
 
@@ -17,6 +17,7 @@ export const SORTS = {
 };
 
 // "Bird & Batter" -> "bird-batter", for the address of the kitchen's page.
+// Must match nameKeyOf in BackEnd/lib/shopName.js.
 const toSlug = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
 const categoryRank = (name) => {

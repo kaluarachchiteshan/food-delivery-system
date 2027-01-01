@@ -1,11 +1,14 @@
+const mongoose = require('mongoose');
 const router = require('express').Router();
 const Dish = require('../models/Dish');
+const Photo = require('../models/Photo');
 const Review = require('../models/Review');
+const { onSale } = require('../lib/shops');
 const { PRICING, findCoupon } = require('../lib/pricing');
 
 // GET /api/menu  ->  { dishes, pricing }
 router.get('/menu', async (req, res) => {
-  const dishes = await Dish.find({ available: true }).sort({ sortOrder: 1, name: 1 });
+  const dishes = await Dish.find(await onSale()).sort({ sortOrder: 1, name: 1 });
   res.json({ dishes: dishes.map((dish) => dish.toPublic()), pricing: PRICING });
 });
 
@@ -13,6 +16,13 @@ router.get('/menu', async (req, res) => {
 router.get('/dishes/:slug/reviews', async (req, res) => {
   const reviews = await Review.find({ dish: req.params.slug }).sort({ createdAt: -1 }).limit(20);
   res.json({ reviews: reviews.map((review) => review.toPublic()) });
+});
+
+// GET /api/photos/:id  ->  the image   (a photo never changes, so browsers keep it)
+router.get('/photos/:id', async (req, res) => {
+  const photo = mongoose.isValidObjectId(req.params.id) && await Photo.findById(req.params.id);
+  if (!photo) return res.status(404).json({ message: 'Photo not found.' });
+  return res.set('Cache-Control', 'public, max-age=31536000, immutable').type(photo.type).send(photo.data);
 });
 
 // GET /api/coupons/:code  ->  { code, percentOff }   (404 when the code is not valid)

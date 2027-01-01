@@ -8,11 +8,14 @@ const dishSchema = new mongoose.Schema({
   slug: { type: String, required: true, unique: true, trim: true },
   name: { type: String, required: true, trim: true },
   restaurant: { type: String, required: true, trim: true },
+  // The registered shop that sells it; empty for the kitchens in data/menu.js.
+  shop: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', index: true },
   category: { type: String, required: true, trim: true },
   price: { type: Number, required: true, min: 0 },
   rating: { type: Number, min: 0, max: 5 },
   time: String,
   tag: String,
+  // An Unsplash photo id, or "upload/<id>" for a photo in models/Photo.js.
   image: String,
   description: String,
   sortOrder: { type: Number, default: 0 },

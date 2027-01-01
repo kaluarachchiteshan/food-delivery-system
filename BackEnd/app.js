@@ -11,6 +11,7 @@ const authRoute = require('./routes/auth')
 const eventsRoute = require('./routes/events')
 const menuRoute = require('./routes/menu')
 const ordersRoute = require('./routes/orders')
+const shopRoute = require('./routes/shop')
 const staffRoute = require('./routes/staff')
 
 const app = express()
@@ -51,6 +52,7 @@ app.use('/api/account', accountRoute)
 app.use('/api/events', eventsRoute)
 app.use('/api', menuRoute)
 app.use('/api/orders', ordersRoute)
+app.use('/api/shop', shopRoute)
 app.use('/api/staff', staffRoute)
 
 app.use((request, response) => {

@@ -12,6 +12,8 @@ test('API with a database', { skip: uri ? false : 'TEST_MONGO_URI is not set' },
   const Dish = require('../models/Dish')
   const Order = require('../models/Order')
   const User = require('../models/User')
+  const Shop = require('../models/Shop')
+  const Photo = require('../models/Photo')
   const Review = require('../models/Review')
   const menu = require('../data/menu')
   const { seedMenu } = require('../lib/seed')
@@ -19,7 +21,7 @@ test('API with a database', { skip: uri ? false : 'TEST_MONGO_URI is not set' },
   await mongoose.connect(uri)
   assert.match(mongoose.connection.name, /test/, 'the test database name must contain "test"')
   await mongoose.connection.dropDatabase()
-  await Promise.all([User.syncIndexes(), Dish.syncIndexes(), Order.syncIndexes(), Review.syncIndexes()])
+  await Promise.all([User.syncIndexes(), Dish.syncIndexes(), Order.syncIndexes(), Review.syncIndexes(), Shop.syncIndexes(), Photo.syncIndexes()])
   await seedMenu()
   const server = app.listen(0, '127.0.0.1')
   await new Promise((resolve) => { server.once('listening', resolve) })
@@ -241,6 +243,126 @@ test('API with a database', { skip: uri ? false : 'TEST_MONGO_URI is not set' },
     assert.deepEqual(listeners.map((listener) => listener.seen().includes('event: orders')), [true, false, true])
     await Promise.all(listeners.map((listener) => listener.stop()))
     assert.equal((await call('GET', '/api/events')).status, 401)
+  })
+
+  const shopBody = { name: "Amma's Kitchen", address: '5 Temple Road, Kandy', phone: '081 222 3344' }
+  const kottu = { name: 'Chicken kottu', description: 'Chopped roti with gravy', price: 950, category: 'Comfort food', time: '20–30 min' }
+  const decide = (id, body, token = staff) => call('PATCH', `/api/staff/shops/${id}`, { token, body })
+  const onMenu = async (id) => (await call('GET', '/api/menu')).dishes.find((dish) => dish.id === id)
+  const owner = (await signUp('owner@example.com')).token
+  const rival = (await signUp('rival@example.com')).token
+  let shop
+  let dish
+
+  await t.test('a shop can post dishes only after staff approve it', async () => {
+    assert.equal((await call('POST', '/api/shop', { body: shopBody })).status, 401)
+    assert.equal((await call('GET', '/api/shop', { token: owner })).shop, null)
+    assert.equal((await call('POST', '/api/shop', { token: owner, body: { ...shopBody, name: 'the good  burger' } })).status, 409)
+    const registered = await call('POST', '/api/shop', { token: owner, body: { ...shopBody, status: 'approved' } })
+    shop = registered.shop
+    assert.deepEqual([registered.status, shop.status], [201, 'pending'])
+    assert.equal((await call('POST', '/api/shop', { token: owner, body: { ...shopBody, name: 'Second shop' } })).status, 409)
+    assert.equal((await call('POST', '/api/shop', { token: rival, body: { ...shopBody, name: 'AMMA S kitchen' } })).status, 409)
+    assert.equal((await call('POST', '/api/shop/dishes', { token: owner, body: kottu })).status, 403)
+
+    assert.equal((await call('GET', '/api/staff/shops', { token: owner })).status, 403)
+    assert.equal((await decide(shop.id, { status: 'approved' }, owner)).status, 403)
+    assert.equal((await decide(shop.id, { status: 'rejected' })).status, 400)
+    assert.equal((await decide(shop.id, { status: 'pending' })).status, 400)
+    await decide(shop.id, { status: 'rejected', reason: 'The phone number does not work.' })
+    assert.equal((await call('GET', '/api/shop', { token: owner })).shop.reason, 'The phone number does not work.')
+    assert.equal((await call('POST', '/api/shop', { token: owner, body: shopBody })).shop.status, 'pending')
+    const listed = (await call('GET', '/api/staff/shops', { token: staff })).shops[0]
+    assert.deepEqual([listed.name, listed.owner.email], [shopBody.name, 'owner@example.com'])
+    assert.equal((await decide(shop.id, { status: 'approved' })).shop.status, 'approved')
+  })
+
+  await t.test('owners manage their own dishes only', async () => {
+    const posted = await call('POST', '/api/shop/dishes', { token: owner, body: { ...kottu, restaurant: 'Pizzeria Luca', rating: 5 } })
+    dish = posted.dish
+    assert.equal(posted.status, 201)
+    assert.deepEqual([dish.restaurant, dish.rating], [shopBody.name, null])
+    assert.equal((await onMenu(dish.id)).price, 950)
+
+    const theirs = (await call('POST', '/api/shop', { token: rival, body: { ...shopBody, name: 'Rival' } })).shop
+    await decide(theirs.id, { status: 'approved' })
+    const path = `/api/shop/dishes/${dish.id}`
+    assert.equal((await call('PATCH', path, { token: rival, body: { price: 1 } })).status, 404)
+    assert.equal((await call('DELETE', path, { token: rival })).status, 404)
+    assert.equal((await call('PATCH', '/api/shop/dishes/double-smash', { token: owner, body: { price: 1 } })).status, 404)
+    assert.equal((await call('GET', '/api/shop/dishes', { token: rival })).dishes.length, 0)
+
+    // A correction by staff counts until the owner changes the same field.
+    await call('PATCH', `/api/staff/dishes/${dish.id}`, { token: staff, body: { price: 900 } })
+    assert.equal((await onMenu(dish.id)).price, 900)
+    assert.equal((await call('PATCH', path, { token: owner, body: { price: 1000 } })).dish.price, 1000)
+    assert.equal((await onMenu(dish.id)).price, 1000)
+    await seedMenu()
+    assert.equal((await onMenu(dish.id)).price, 1000, 'shop dishes survive a restart')
+  })
+
+  await t.test('dish photos', async () => {
+    const base = `http://127.0.0.1:${server.address().port}`
+    const jpeg = (size) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size, 7)])
+    const put = async (token, body) => {
+      const response = await fetch(`${base}/api/shop/dishes/${dish.id}/photo`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' }, body })
+      return { status: response.status, ...(await response.json()) }
+    }
+    assert.equal((await put(owner, Buffer.from('<svg onload="alert(1)"></svg>'))).status, 400)
+    assert.equal((await put(owner, jpeg(700 * 1024))).status, 413)
+    assert.equal((await put(rival, jpeg(100))).status, 404)
+    await put(owner, jpeg(100))
+    const { image } = (await put(owner, jpeg(200 * 1024))).dish
+    assert.equal(await Photo.countDocuments(), 1, 'the old photo is gone')
+    const shown = await fetch(`${base}/api/photos/${image.replace('upload/', '')}`)
+    assert.deepEqual([shown.status, shown.headers.get('content-type'), shown.headers.get('x-content-type-options')], [200, 'image/jpeg', 'nosniff'])
+    assert.equal((await shown.arrayBuffer()).byteLength, 200 * 1024 + 4)
+    assert.equal((await fetch(`${base}/api/photos/nonsense`)).status, 404)
+  })
+
+  await t.test('a shop sees and prepares only its part of an order', async () => {
+    const items = [{ dishId: dish.id, quantity: 2 }, { dishId: 'double-smash', quantity: 1 }]
+    const place = async () => (await call('POST', '/api/orders', { token: customer, body: orderBody({ items }) })).order
+    const move = (token, id, status) => call('PATCH', `/api/shop/orders/${id}`, { token, body: { status } })
+    const order = await place()
+    const seen = (await call('GET', '/api/shop/orders', { token: owner })).active.find((item) => item.id === order.id)
+    assert.deepEqual([seen.items.length, seen.total, seen.customer, seen.shopStatus], [1, 2000, 'Nimal', 'waiting'])
+    assert.ok(!JSON.stringify(seen).includes('Galle Road') && !JSON.stringify(seen).includes('077'))
+    assert.equal((await call('GET', '/api/shop/orders', { token: rival })).active.length, 0)
+    assert.equal((await move(rival, order.id, 'preparing')).status, 404)
+    assert.equal((await move(owner, order.id, 'ready')).status, 409)
+    assert.equal((await move(owner, order.id, 'delivered')).status, 400)
+
+    const started = await move(owner, order.id, 'preparing')
+    assert.deepEqual([started.order.shopStatus, started.order.status], ['preparing', 'preparing'])
+    assert.equal((await call('POST', `/api/orders/${order.id}/cancel`, { token: customer })).status, 409)
+    assert.equal((await move(owner, order.id, 'ready')).order.nextStatus, null)
+    const forStaff = (await call('GET', '/api/staff/orders', { token: staff })).active.find((item) => item.id === order.id)
+    assert.deepEqual(forStaff.shops, [{ name: shopBody.name, status: 'ready' }])
+
+    // Staff started this one first; the shop can still report its own part.
+    const second = await place()
+    await call('PATCH', `/api/staff/orders/${second.id}`, { token: staff, body: { status: 'preparing' } })
+    assert.equal((await move(owner, second.id, 'preparing')).order.shopStatus, 'preparing')
+
+    const cancelled = await place()
+    await call('POST', `/api/orders/${cancelled.id}/cancel`, { token: customer })
+    assert.equal((await move(owner, cancelled.id, 'preparing')).status, 409)
+  })
+
+  await t.test('a suspended shop leaves the menu, and comes back with its dishes', async () => {
+    await decide(shop.id, { status: 'rejected', reason: 'Complaints' })
+    assert.equal(await onMenu(dish.id), undefined)
+    const order = () => call('POST', '/api/orders', { token: customer, body: orderBody({ items: [{ dishId: dish.id, quantity: 1 }] }) })
+    assert.equal((await order()).status, 409)
+    assert.equal((await call('GET', '/api/shop/dishes', { token: owner })).status, 403)
+    await call('POST', '/api/shop', { token: owner, body: { ...shopBody, name: 'Amma New' } })
+    await decide(shop.id, { status: 'approved' })
+    assert.equal((await onMenu(dish.id)).restaurant, 'Amma New')
+    assert.equal((await order()).status, 201)
+    assert.equal((await call('DELETE', `/api/shop/dishes/${dish.id}`, { token: owner })).status, 200)
+    assert.equal(await onMenu(dish.id), undefined)
+    assert.equal(await Photo.countDocuments(), 0)
   })
 
   await t.test('orders from before rupee prices still show the amount the customer saw', async () => {

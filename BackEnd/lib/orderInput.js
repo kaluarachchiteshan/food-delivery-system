@@ -26,7 +26,7 @@ const readItems = (items) => {
 const readAddress = (input) => {
   const value = { address: text(input?.address), phone: text(input?.phone) }
   const digits = value.phone.replace(/\D/g, '').length
-  if (value.address.length < 5 || value.address.length > 200) return { error: 'Please enter a full delivery address.' }
+  if (value.address.length < 5 || value.address.length > 200) return { error: 'Please enter a full address.' }
   if (!PHONE_PATTERN.test(value.phone) || digits < 7 || digits > 15) return { error: 'Please enter a valid phone number.' }
   return { value }
 }

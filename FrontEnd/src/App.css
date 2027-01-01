@@ -61,10 +61,10 @@
 
 .form { display: grid; gap: 14px; }
 .form label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
-.form input, .form textarea, .rate-form textarea, .coupon input {
+.form input, .form textarea, .form select, .rate-form textarea, .coupon input {
   width: 100%; min-height: 50px; padding: 12px 15px; border: 1.5px solid var(--line); border-radius: 13px; background: var(--surface); font-size: 16px; font-weight: 400;
 }
-.form input:focus, .form textarea:focus, .rate-form textarea:focus, .coupon input:focus { border-color: var(--link); outline: 3px solid var(--good-bg); outline-offset: 0; }
+.form input:focus, .form textarea:focus, .form select:focus, .rate-form textarea:focus, .coupon input:focus { border-color: var(--link); outline: 3px solid var(--good-bg); outline-offset: 0; }
 .form textarea, .rate-form textarea { resize: vertical; }
 ::placeholder { color: var(--muted); opacity: .85; }
 .form > .quiet-button { width: fit-content; }
@@ -387,6 +387,18 @@
 .staff-dish small { display: block; color: var(--muted); }
 .dish-editor { grid-template-columns: 2fr 1fr; padding: 8px 0 24px 76px; }
 .dish-editor .is-full { grid-column: 1 / -1; }
+.dish-editor.is-new { padding: 20px; border-radius: var(--radius); background: var(--soft); }
+.desk .drawer-body > .primary-button { align-self: flex-start; }
+.staff-dish.is-own { grid-template-columns: 60px 1fr auto auto auto; }
+.staff-dish.is-own .confirm { justify-content: flex-end; }
+.shop-drawer .drawer-body { display: grid; gap: 18px; align-content: start; }
+.shop-entry { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px 18px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.shop-entry strong { font-size: 18px; }
+.shop-entry small { display: block; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.shop-entry a { color: var(--link); font-weight: 600; }
+.shop-entry .form { grid-column: 1 / -1; }
+.shop-approved { background: var(--good-bg); color: var(--good); }
+.shop-rejected { background: var(--bad-bg); color: var(--bad); }
 .switch { display: inline-flex; align-items: center; gap: 10px; min-width: 122px; min-height: 42px; font-size: 15px; font-weight: 600; }
 .switch i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--muted); transition: background .18s; }
 .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform .18s; }
@@ -482,6 +494,12 @@
   .staff-dish { grid-template-columns: 52px 1fr auto; gap: 8px 12px; }
   .staff-dish > img { width: 52px; height: 52px; }
   .staff-dish .switch { grid-column: 2 / -1; }
+  .staff-dish.is-own { grid-template-columns: 52px auto auto 1fr; }
+  .staff-dish.is-own > span:not(.confirm) { grid-column: 2 / -1; }
+  .staff-dish.is-own > .quiet-button:first-of-type { grid-column: 2; }
+  .staff-dish.is-own .confirm { grid-column: 2 / -1; justify-content: flex-start; }
+  .shop-entry { grid-template-columns: 1fr; justify-items: start; }
+  .shop-entry .form { width: 100%; }
   .dish-editor { grid-template-columns: 1fr; padding-left: 0; }
   .figures dd { font-size: 25px; }
   .chart-plot, .chart-days { padding-left: 66px; }

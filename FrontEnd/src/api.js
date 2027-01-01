@@ -11,7 +11,9 @@ export class ApiError extends Error {
 
 export async function api(path, { method = 'GET', body, token } = {}) {
   const headers = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // A photo is sent as it is, everything else as JSON.
+  const isFile = body instanceof Blob;
+  if (body !== undefined) headers['Content-Type'] = isFile ? body.type : 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
@@ -19,7 +21,7 @@ export async function api(path, { method = 'GET', body, token } = {}) {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('We couldn’t reach the server. Check your connection and try again.', 0);

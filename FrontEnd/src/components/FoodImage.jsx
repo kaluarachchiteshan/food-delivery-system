@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { API_BASE_URL } from '../api';
 import Icon from './Icon';
 
 // The first dish of every kitchen, the banners and the sign-in photo are part
-// of the site. Other image ids are loaded from Unsplash.
+// of the site. "upload/<id>" is a photo from a shop, kept by our own API. Other
+// image ids are loaded from Unsplash.
 const LOCAL_IMAGES = {
   'photo-1574071318508-1cdbab80d002': 'hero-pizza.webp',
   'crave-evening-table': 'evening-pizza-table.webp',
@@ -17,15 +19,16 @@ const LOCAL_IMAGES = {
   'photo-1565299624946-b28f40a0ae38': 'restaurant-table.webp',
 };
 
-const imageUrl = (id, width = 700) =>
-  LOCAL_IMAGES[id]
-    ? `${import.meta.env.BASE_URL}images/${LOCAL_IMAGES[id]}`
-    : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=80`;
+const imageUrl = (id, width = 700) => {
+  if (LOCAL_IMAGES[id]) return `${import.meta.env.BASE_URL}images/${LOCAL_IMAGES[id]}`;
+  if (id.startsWith('upload/')) return `${API_BASE_URL}/api/photos/${id.slice('upload/'.length)}`;
+  return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=80`;
+};
 
 // Keeps the layout intact when the image CDN is unreachable (offline demos, locked-down networks).
 export default function FoodImage({ id, width, alt, ...props }) {
   const [status, setStatus] = useState('loading');
-  if (status === 'failed') return <div className="image-fallback" role="img" aria-label={alt}><Icon name="pot" size={34} /></div>;
+  if (!id || status === 'failed') return <div className="image-fallback" role="img" aria-label={alt}><Icon name="pot" size={34} /></div>;
   return (
     <img
       src={imageUrl(id, width)}

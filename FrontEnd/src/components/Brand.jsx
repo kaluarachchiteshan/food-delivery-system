@@ -11,7 +11,7 @@ export default function Brand() {
         </mask>
         <circle cx="19" cy="21" r="17" fill="currentColor" mask="url(#brand-bite)" />
       </svg>
-      Crave Club
+      Crave
     </Link>
   );
 }

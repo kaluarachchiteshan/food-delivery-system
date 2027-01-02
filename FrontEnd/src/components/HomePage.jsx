@@ -104,7 +104,7 @@ export default function HomePage({ menu, kitchens, filters, onFilters, recentDis
           <Banners pricing={pricing} isOfferApplied={isOfferApplied} onOffer={onOffer} onSurprise={onSurprise} />
           {recentDishes.length > 0 && <Shelf title="Order again">{recentDishes.map((dish) => <DishTile key={dish.id} dish={dish} actions={actions} />)}</Shelf>}
           <section>
-            <div className="section-head"><h2>All kitchens</h2></div>
+            <div className="section-head"><h2>All</h2></div>
             <div className="kitchen-grid">{kitchens.map((kitchen) => <KitchenCard key={kitchen.name} kitchen={kitchen} pricing={pricing} />)}</div>
           </section>
           <Shelf title="Top rated dishes">{topRated.map((dish) => <DishTile key={dish.id} dish={dish} actions={actions} />)}</Shelf>

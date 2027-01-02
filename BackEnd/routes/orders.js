@@ -3,12 +3,14 @@ const mongoose = require('mongoose');
 const router = require('express').Router();
 const Dish = require('../models/Dish');
 const Order = require('../models/Order');
+const Shop = require('../models/Shop');
 const Review = require('../models/Review');
 const User = require('../models/User');
 const { requireAuth } = require('../middleware/auth');
 const events = require('../lib/events');
 const log = require('../lib/log');
 const { PRICING, calculateTotals, findCoupon } = require('../lib/pricing');
+const { onSale } = require('../lib/shops');
 const { readItems, readDelivery, readRequestId, text } = require('../lib/orderInput');
 const { readReviews, refreshTotals } = require('../lib/reviews');
 const { rateLimit } = require('../middleware/rateLimit');
@@ -47,7 +49,7 @@ router.post('/', orderLimit, async (req, res) => {
   if (repeated) return res.json({ order: repeated.toPublic() });
 
   // Prices always come from the database, never from the request.
-  const dishes = await Dish.find({ slug: { $in: [...quantities.keys()] }, available: true });
+  const dishes = await Dish.find({ ...await onSale(), slug: { $in: [...quantities.keys()] } });
   if (dishes.length !== quantities.size) {
     return res.status(409).json({ message: 'Some dishes in your cart are no longer available. Please check your cart.' });
   }
@@ -55,10 +57,11 @@ router.post('/', orderLimit, async (req, res) => {
   // Keep the order the customer added them in.
   const bySlug = new Map(dishes.map((dish) => [dish.slug, dish]));
   const items = [...quantities].map(([slug, quantity]) => {
-    const { restaurant } = bySlug.get(slug);
+    const { restaurant, shop } = bySlug.get(slug);
     const { name, price } = bySlug.get(slug).current();
-    return { dish: slug, name, restaurant, price, quantity };
+    return { dish: slug, name, restaurant, shop, price, quantity };
   });
+  const shops = await Shop.find({ _id: { $in: items.map((item) => item.shop).filter(Boolean) } });
   const totals = calculateTotals(items, coupon);
 
   // Order numbers are short and random; retry in the rare case one is already taken.
@@ -69,6 +72,7 @@ router.post('/', orderLimit, async (req, res) => {
         user: req.userId,
         requestId,
         items,
+        shops: shops.map((shop) => ({ shop: shop._id, owner: shop.owner, name: shop.name })),
         currency: PRICING.currency,
         coupon: coupon?.code,
         ...totals,
@@ -79,7 +83,7 @@ router.post('/', orderLimit, async (req, res) => {
       // The order is placed at this point, so a failure here must not report an error.
       await User.updateOne({ _id: req.userId }, { lastDelivery: { address: delivery.address, phone: delivery.phone } })
         .catch((error) => log.error('Could not save the delivery details', { id: req.id, error: error.message }));
-      events.orderChanged(req.userId);
+      events.orderChanged(order);
       return res.status(201).json({ order: order.toPublic() });
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -119,7 +123,7 @@ router.post('/:id/cancel', async (req, res) => {
     { returnDocument: 'after' },
   );
   if (order) {
-    events.orderChanged(req.userId);
+    events.orderChanged(order);
     return res.json({ order: order.toPublic() });
   }
 

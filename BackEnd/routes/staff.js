@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const router = require('express').Router();
 const Dish = require('../models/Dish');
+const Shop = require('../models/Shop');
 const Order = require('../models/Order');
 const { requireAuth, requireStaff } = require('../middleware/auth');
 const events = require('../lib/events');
@@ -10,7 +11,11 @@ const { ACTIVE_STATUSES, NEXT_STATUSES, statusesBefore } = require('../lib/order
 
 router.use(requireAuth, requireStaff);
 
-const orderForStaff = (order) => ({ ...order.toPublic(), nextStatuses: NEXT_STATUSES[order.status] });
+const orderForStaff = (order) => ({
+  ...order.toPublic(),
+  nextStatuses: NEXT_STATUSES[order.status],
+  shops: order.shops.map(({ name, status }) => ({ name, status })),
+});
 const dishForStaff = (dish) => ({ ...dish.toPublic(), available: dish.available, original: { name: dish.name, description: dish.description, price: dish.price } });
 const REPORT_DAYS = [7, 30];
 const MAX_PRICE = 100000;
@@ -45,7 +50,7 @@ router.patch('/orders/:id', async (req, res) => {
     { returnDocument: 'after' },
   );
   if (order) {
-    events.orderChanged(order.user);
+    events.orderChanged(order);
     return res.json({ order: orderForStaff(order) });
   }
 
@@ -97,6 +102,34 @@ router.patch('/dishes/:slug', async (req, res) => {
   await dish.save();
   events.menuChanged();
   return res.json({ dish: dishForStaff(dish) });
+});
+
+// GET /api/staff/shops  ->  { shops }   (new registrations first)
+router.get('/shops', async (req, res) => {
+  const shops = await Shop.find().sort({ createdAt: 1 }).populate('owner', 'name email');
+  const order = ['pending', 'approved', 'rejected'];
+  shops.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+  res.json({ shops: shops.map((shop) => ({ ...shop.toPublic(), owner: { name: shop.owner?.name, email: shop.owner?.email } })) });
+});
+
+// PATCH /api/staff/shops/:id  { status: 'approved' | 'rejected', reason? }  ->  { shop }
+// Rejecting an approved shop takes its dishes off the menu until it is approved again.
+router.patch('/shops/:id', async (req, res) => {
+  const { status } = req.body ?? {};
+  const reason = text(req.body?.reason);
+  if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ message: 'Approve or reject the shop.' });
+  if (status === 'rejected' && (!reason || reason.length > 300)) {
+    return res.status(400).json({ message: 'Please tell the owner why, in at most 300 characters.' });
+  }
+  const shop = mongoose.isValidObjectId(req.params.id) && await Shop.findByIdAndUpdate(
+    req.params.id,
+    status === 'approved' ? { $set: { status }, $unset: { reason: 1 } } : { $set: { status, reason } },
+    { returnDocument: 'after' },
+  );
+  if (!shop) return res.status(404).json({ message: 'Shop not found.' });
+  events.shopChanged(shop);
+  events.menuChanged();
+  return res.json({ shop: shop.toPublic() });
 });
 
 module.exports = router;

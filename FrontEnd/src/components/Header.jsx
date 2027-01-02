@@ -67,6 +67,7 @@ export default function Header({
                   <p><strong>{user.name}</strong><small>{user.email}</small></p>
                   <button type="button" onClick={choose(() => onOpen('orders'))}><Icon name="receipt" size={18} />Your orders</button>
                   <button type="button" onClick={choose(() => onOpen('account'))}><Icon name="user" size={18} />Your account</button>
+                  <button type="button" onClick={choose(() => onOpen('shop'))}><Icon name="shop" size={18} />Your shop</button>
                   {user.role === 'staff' && <button type="button" onClick={choose(() => onOpen('staff'))}><Icon name="pot" size={18} />Kitchen desk</button>}
                   <button type="button" onClick={choose(onSignOut)}><Icon name="back" size={18} />Sign out</button>
                 </div>

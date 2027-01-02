@@ -24,16 +24,20 @@ const openStream = (user, res) => {
   send(stream, 'ready')
 }
 
-// An order changed: its customer and all staff want to know.
-const orderChanged = (userId) => {
-  for (const stream of streams) {
-    if (stream.isStaff || stream.userId === String(userId)) send(stream, 'orders')
-  }
+const tell = (type, userIds) => {
+  const ids = new Set(userIds.map(String))
+  for (const stream of streams) if (stream.isStaff || ids.has(stream.userId)) send(stream, type)
 }
+
+// An order changed: its customer, the shops that cook it and all staff want to know.
+const orderChanged = (order) => tell('orders', [order.user, ...order.shops.map((part) => part.owner)])
+
+// A shop registered, or staff decided about it.
+const shopChanged = (shop) => tell('shops', [shop.owner])
 
 const menuChanged = () => { for (const stream of streams) send(stream, 'menu') }
 
 // Open streams would otherwise keep the server from shutting down.
 const closeAll = () => { for (const stream of streams) stream.res.end() }
 
-module.exports = { openStream, orderChanged, menuChanged, closeAll }
+module.exports = { openStream, orderChanged, shopChanged, menuChanged, closeAll }
